@@ -1,0 +1,259 @@
+{
+  "robot": "walker_c1_31",
+  "head": "actuated_yaw_pitch",
+  "hands": "fixed_dummy_hands",
+  "source": "Walker_C1_Model_All/urdf/walker_c1_with_dummyhands.urdf",
+  "model_sha256": "29a4eac36b7230f590eaa0b9194b9c88100c5780bd3194b3a6af7f04d6033c87",
+  "urdf_sha256": "b075f2256344125ea62555a91bcf73133bd7dd43e5977c2b451563d3db292871",
+  "joint_names": [
+    "L_hip_pitch_joint",
+    "L_hip_roll_joint",
+    "L_hip_yaw_joint",
+    "L_knee_pitch_joint",
+    "L_ankle_pitch_joint",
+    "L_ankle_roll_joint",
+    "R_hip_pitch_joint",
+    "R_hip_roll_joint",
+    "R_hip_yaw_joint",
+    "R_knee_pitch_joint",
+    "R_ankle_pitch_joint",
+    "R_ankle_roll_joint",
+    "waist_yaw_joint",
+    "waist_pitch_joint",
+    "waist_roll_joint",
+    "L_shoulder_pitch_joint",
+    "L_shoulder_roll_joint",
+    "L_shoulder_yaw_joint",
+    "L_elbow_pitch_joint",
+    "L_elbow_yaw_joint",
+    "L_wrist_pitch_joint",
+    "L_wrist_roll_joint",
+    "R_shoulder_pitch_joint",
+    "R_shoulder_roll_joint",
+    "R_shoulder_yaw_joint",
+    "R_elbow_pitch_joint",
+    "R_elbow_yaw_joint",
+    "R_wrist_pitch_joint",
+    "R_wrist_roll_joint",
+    "head_yaw_joint",
+    "head_pitch_joint"
+  ],
+  "joint_limits": {
+    "L_hip_pitch_joint": {
+      "effort": "210",
+      "lower": "-2.98",
+      "upper": "2.53",
+      "velocity": "10.47"
+    },
+    "L_hip_roll_joint": {
+      "effort": "165",
+      "lower": "-0.314",
+      "upper": "2.059",
+      "velocity": "8.9"
+    },
+    "L_hip_yaw_joint": {
+      "effort": "110",
+      "lower": "-2.146",
+      "upper": "3.246",
+      "velocity": "10.47"
+    },
+    "L_knee_pitch_joint": {
+      "effort": "210",
+      "lower": "0.08",
+      "upper": "2.478",
+      "velocity": "10.47"
+    },
+    "L_ankle_pitch_joint": {
+      "effort": "60",
+      "lower": "-1.012",
+      "upper": "0.488",
+      "velocity": "12.57"
+    },
+    "L_ankle_roll_joint": {
+      "effort": "60",
+      "lower": "-0.401",
+      "upper": "0.401",
+      "velocity": "12.57"
+    },
+    "R_hip_pitch_joint": {
+      "effort": "210",
+      "lower": "-2.98",
+      "upper": "2.53",
+      "velocity": "10.47"
+    },
+    "R_hip_roll_joint": {
+      "effort": "165",
+      "lower": "-2.059",
+      "upper": "0.314",
+      "velocity": "8.9"
+    },
+    "R_hip_yaw_joint": {
+      "effort": "110",
+      "lower": "-3.246",
+      "upper": "2.146",
+      "velocity": "10.47"
+    },
+    "R_knee_pitch_joint": {
+      "effort": "210",
+      "lower": "0.08",
+      "upper": "2.478",
+      "velocity": "10.47"
+    },
+    "R_ankle_pitch_joint": {
+      "effort": "60",
+      "lower": "-1.012",
+      "upper": "0.488",
+      "velocity": "12.57"
+    },
+    "R_ankle_roll_joint": {
+      "effort": "60",
+      "lower": "-0.401",
+      "upper": "0.401",
+      "velocity": "12.57"
+    },
+    "waist_yaw_joint": {
+      "effort": "63",
+      "lower": "-2.792",
+      "upper": "2.792",
+      "velocity": "10.47"
+    },
+    "waist_pitch_joint": {
+      "effort": "165",
+      "lower": "-0.017",
+      "upper": "1.221",
+      "velocity": "8.9"
+    },
+    "waist_roll_joint": {
+      "effort": "110",
+      "lower": "-0.75",
+      "upper": "0.75",
+      "velocity": "10.47"
+    },
+    "L_shoulder_pitch_joint": {
+      "effort": "60",
+      "lower": "-3.089",
+      "upper": "2.565",
+      "velocity": "13.61"
+    },
+    "L_shoulder_roll_joint": {
+      "effort": "60",
+      "lower": "-0.139",
+      "upper": "1.884",
+      "velocity": "13.61"
+    },
+    "L_shoulder_yaw_joint": {
+      "effort": "25",
+      "lower": "-2.844",
+      "upper": "2.844",
+      "velocity": "13.61"
+    },
+    "L_elbow_pitch_joint": {
+      "effort": "25",
+      "lower": "-2.2689",
+      "upper": "0.104",
+      "velocity": "13.61"
+    },
+    "L_elbow_yaw_joint": {
+      "effort": "25",
+      "lower": "-2.844",
+      "upper": "2.844",
+      "velocity": "13.61"
+    },
+    "L_wrist_pitch_joint": {
+      "effort": "6",
+      "lower": "-0.68",
+      "upper": "0.68",
+      "velocity": "12.57"
+    },
+    "L_wrist_roll_joint": {
+      "effort": "6",
+      "lower": "-1.57",
+      "upper": "1.57",
+      "velocity": "12.57"
+    },
+    "R_shoulder_pitch_joint": {
+      "effort": "60",
+      "lower": "-3.089",
+      "upper": "2.565",
+      "velocity": "13.61"
+    },
+    "R_shoulder_roll_joint": {
+      "effort": "60",
+      "lower": "-1.884",
+      "upper": "0.139",
+      "velocity": "13.61"
+    },
+    "R_shoulder_yaw_joint": {
+      "effort": "25",
+      "lower": "-2.844",
+      "upper": "2.844",
+      "velocity": "13.61"
+    },
+    "R_elbow_pitch_joint": {
+      "effort": "25",
+      "lower": "-2.2689",
+      "upper": "0.104",
+      "velocity": "13.61"
+    },
+    "R_elbow_yaw_joint": {
+      "effort": "25",
+      "lower": "-2.844",
+      "upper": "2.844",
+      "velocity": "13.61"
+    },
+    "R_wrist_pitch_joint": {
+      "effort": "6",
+      "lower": "-0.68",
+      "upper": "0.68",
+      "velocity": "12.57"
+    },
+    "R_wrist_roll_joint": {
+      "effort": "6",
+      "lower": "-1.57",
+      "upper": "1.57",
+      "velocity": "12.57"
+    },
+    "head_yaw_joint": {
+      "effort": "4.5",
+      "lower": "-1.658",
+      "upper": "1.658",
+      "velocity": "5.24"
+    },
+    "head_pitch_joint": {
+      "effort": "4.5",
+      "lower": "-0.523",
+      "upper": "0.785",
+      "velocity": "5.24"
+    }
+  },
+  "assembly_collision_exclusions": [
+    {
+      "bodies": [
+        "waist_yaw_link",
+        "waist_roll_link"
+      ],
+      "reason": "Nested waist assembly, convex hull fills mechanism clearance"
+    },
+    {
+      "bodies": [
+        "waist_roll_link",
+        "L_shoulder_roll_link"
+      ],
+      "reason": "Torso/shoulder assembly, hull overlap at home"
+    },
+    {
+      "bodies": [
+        "waist_roll_link",
+        "R_shoulder_roll_link"
+      ],
+      "reason": "Torso/shoulder assembly, hull overlap at home"
+    },
+    {
+      "bodies": [
+        "waist_roll_link",
+        "head_pitch_link"
+      ],
+      "reason": "Torso/neck assembly, hull fills mechanism clearance"
+    }
+  ]
+}

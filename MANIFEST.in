@@ -1,0 +1,10 @@
+include README.md THIRD_PARTY.md LICENSE CURRENT_VERSION.json requirements-lock.txt C1_frax
+recursive-include docs *.md *.html FRAX_LICENSE
+graft assets/C1
+prune examples
+prune tests
+prune StanfordASL-frax
+exclude INTERNAL_DEVELOPMENT_SUMMARY.md
+exclude src/C1_frax/v8/reference/lafan1_surfaces.json
+exclude src/C1_frax/v8/reference/soma_surfaces.json
+global-exclude .DS_Store *.py[cod] ._*

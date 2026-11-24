@@ -1,4 +1,4 @@
-# C1_frax 1.0.6+c1
+# C1-Retarget工具 【1.0.6+c1】
 
 将 BVH 或 SMPL-X 人体动作转换为 Walker C1 的 50 Hz、31 轴轨迹。用 `fast` 预览动作，用 `refine` 转换并验收训练轨迹。两种模式的默认精修路线均为 A。
 

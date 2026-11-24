@@ -7,11 +7,24 @@ __pycache__/
 /build/
 /dist/
 /outputs/
-examples/
+/.local-data/
+
+# Checked-in human motion inputs
+/examples/*
+!/examples/bvh/
+!/examples/smplx/
+/examples/bvh/**
+!/examples/bvh/**/
+!/examples/bvh/**/*.bvh
+/examples/smplx/**
+!/examples/smplx/**/
+!/examples/smplx/**/*.pt
 
 # Local development summary
 /INTERNAL_DEVELOPMENT_SUMMARY.md
 
-# Restricted source geometry (kept locally, never distributed)
+# Local human reference data and retired regression files
 /src/C1_frax/v8/reference/lafan1_surfaces.json
 /src/C1_frax/v8/reference/soma_surfaces.json
+/tests/fixtures/motor_timing/possible_platform.bvh
+/tests/fixtures/motor_timing/possible_platform.initial.npz

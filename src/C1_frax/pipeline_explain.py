@@ -140,19 +140,25 @@ def _repair_progress(repair):
     pending = (status in ('pending_budget', 'time_slice_review')
                or final_timing.get('decision') == 'pending_budget'
                or temporal.get('status') == 'no_remaining_budget'
-               or (exhausted is True and bool(temporal.get('remaining'))))
+               or (repair.get('budget_scope') != 'middle_refine'
+                   and exhausted is True and bool(temporal.get('remaining'))))
     return dict(status=status, refine_flow=repair.get('refine_flow'),
                 budget_s=repair.get('budget_s'), budget_policy=repair.get('budget_policy'),
+                budget_scope=repair.get('budget_scope'), middle_refine_elapsed_s=repair.get('middle_refine_elapsed_s'),
                 shared_budget_exhausted=exhausted, unfinished_due_to_time_limit=pending)
 
 
 def build_stage(meta=None, quality=None, repair=None, run=None, identity=None, check=None):
     """Normalize saved evidence; never fill historical thresholds from live defaults."""
+    from .acceptance import TRAINABLE_STATUSES, training_eligible
+
     meta, quality, repair, run, identity, check = map(_dict, (meta, quality, repair, run, identity, check))
     flags_valid = isinstance(quality.get('flags'), list) and all(isinstance(v, str) for v in quality['flags'])
     flags = quality.get('flags', []) if flags_valid else []
     recorded = quality.get('status', 'not_recorded')
-    state = ('review' if flags and recorded!='accepted_with_notes' else recorded) if flags_valid else 'not_recorded'
+    inconsistent = (isinstance(recorded, str) and recorded in TRAINABLE_STATUSES
+                    and not training_eligible(recorded, flags))
+    state = ('review' if inconsistent or (flags and not training_eligible(recorded, flags)) else recorded) if flags_valid else 'not_recorded'
     execution = run.get('status', 'not_recorded')
     if execution in ('failed', 'input_error', 'timeout', 'interrupted', 'budget_exhausted', 'running'):
         state = execution
@@ -190,7 +196,7 @@ def build_stage(meta=None, quality=None, repair=None, run=None, identity=None, c
         events.append(_event(row, 'unified_repair', f'repair.json:attempts/{i}', fps))
     warnings = []
     if not flags_valid: warnings.append('没有可解释的最终质量标记列表，不能判定合格')
-    if flags and recorded == 'accepted': warnings.append('记录矛盾：accepted同时带有失败标记，按review展示')
+    if inconsistent and flags_valid: warnings.append('通过状态与质量标记不一致，按 review 展示。')
     if not quality.get('interpolated_floor'): warnings.append('没有帧间地面审计证据；不推断历史产物已经做过此检查')
     if research: warnings.append('研究检查点，不代表默认一次完整转换或训练通过')
     if not times: warnings.append('未记录阶段顺序/耗时；不能据此推断哪些阶段已运行或跳过')
@@ -294,25 +300,31 @@ def _render_repair_progress(report):
     if progress.get('refine_flow'):
         lines.append(f"本轮使用精修流程 `{_cell(progress['refine_flow'])}`。")
     unlimited = progress.get('budget_policy') == UNLIMITED_REPAIR_BUDGET
+    scope = '专项精修' if progress.get('budget_scope') == 'middle_refine' else '精修'
     if unlimited:
-        lines.append('本轮精修无总时限，候选仍按单次时限执行。')
+        lines.append(f'本轮{scope}无总时限，候选仍按单次时限执行。')
     elif _number(progress['budget_s']):
-        lines.append(f"本轮精修预算 {_cell(progress['budget_s'])} 秒。")
+        lines.append(f"本轮{scope}预算 {_cell(progress['budget_s'])} 秒。")
+    if progress.get('budget_scope') == 'middle_refine' and _number(progress.get('middle_refine_elapsed_s')):
+        lines.append(f"本轮专项精修已用 {progress['middle_refine_elapsed_s']:.1f} 秒，末尾时序单独计时。")
     if report['status'] != 'review' and not progress['unfinished_due_to_time_limit']:
         return [*lines, '']
     if progress['unfinished_due_to_time_limit']:
         exhausted = progress['shared_budget_exhausted']
         if exhausted is True:
-            lines.append('**精修总预算已耗尽，仍有任务待处理。建议追加精修时间并续跑。**')
+            if scope == '专项精修':
+                lines.append('**专项精修预算已用完，剩余问题见终验。**')
+            else:
+                lines.append('**精修总预算已耗尽，仍有任务待处理。建议追加精修时间并续跑。**')
         elif exhausted is False:
             lines.append('**仍有修复任务受单次时限影响。可续跑以重试未完成的候选。**')
         else:
             lines.append('**修复记录显示仍有任务受时间限制。可从已有结果续跑。**')
         if report.get('profile') == 'refine':
             checkpoint = _dict(report.get('retiming')).get('pre_final_checkpoint') or '.'
-            lines.append(f'本结果下的续跑检查点为 `{_cell(checkpoint)}`。使用同一构建及原转换参数，指定 `--continue-from` 和下一轮的 `--repair-budget`，输出到新目录。')
+            lines.append(f'本结果下的续跑检查点为 `{_cell(checkpoint)}`。使用相同输入、模型及转换选项，指定 `--continue-from` 并输出到新目录。可加 `--repair-budget unlimited` 取消下一轮专项时限。')
         elif report.get('profile') == 'fast':
-            lines.append('可用 `--mode refine` 和所需的 `--repair-budget` 转换到新目录。')
+            lines.append('可用 `--mode refine` 转换到新目录，默认采用专项精修额度。')
     else:
         if progress['shared_budget_exhausted'] is False and not unlimited:
             lines.append('本轮结束时仍有精修时间余量。')
@@ -346,8 +358,10 @@ def render(report):
             lines += ['', '## 支撑面', '',
                       f"候选待确认区间 {len(support.get('unresolved_platforms',[]))} 个，"
                       f"已指定平台脚部约束 {measured.get('support_targets',0)} 个帧样本。"]
+            if support.get('gravity_inferred_platforms'):
+                lines.append(f"根据重力与稳定足点判定的平台支撑区间 {len(support['gravity_inferred_platforms'])} 个。")
         if report.get('pose_notes') and report.get('status')=='accepted_with_notes':
-            lines += ['', '保留意见通过可交付动作预览，姿态意见随报告保留。训练导出仅用于完全通过。']
+            lines += ['', '带姿态备注通过。姿态备注随验收报告保留，训练文件以导出阶段记录为准。']
         if report.get('retiming'):
             timing=report['retiming']
             lines += ['', '## 机器人时间适配', '',

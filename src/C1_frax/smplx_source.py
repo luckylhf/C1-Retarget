@@ -38,6 +38,7 @@ def adapt(motion,source=None):
  C=np.array(profile.SMPLX_Y_UP_TO_Z_UP)
  neutral=frame_yz(N[idx('left_shoulder')]-N[idx('right_shoulder')],N[idx('neck')]-N[idx('spine1')])
  t['head_r']=r['Head'] @ (C.T @ neutral)
+ t['head_calibration']='smplx_neutral_geometry'
  if 'vertical_drift' in z:
   t['scene_ground']=dict(height_m=0.,normal=[0,0,1],method='stationarity_weighted_common_vertical_drift_v1',measured=False)
  for s in profile.SIDE_LAYOUT:

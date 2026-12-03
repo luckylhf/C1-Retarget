@@ -12,6 +12,7 @@ from .. import robot_profile
 import mujoco
 from scipy import sparse as sp
 from scipy.spatial.transform import Rotation
+from ..foot_collision import offline_collision_geoms
 from .arms import ArmObjective
 
 POLICY = 'mink_arm_local_recovery_v2'
@@ -37,7 +38,7 @@ class CollisionModel:
             from ..model_cache import collision_model
             self.m=collision_model(robot.m)
         m=self.m
-        ids = np.flatnonzero(m.geom_group == robot_profile.COLLISION_GROUP)
+        ids = offline_collision_geoms(m)
         self.arms = {}
         available = {m.geom(i).name: int(i) for i in ids}
         for side, layout in robot_profile.SIDE_LAYOUT.items():

@@ -48,8 +48,8 @@ def workers(value):
     if not 1<=n<=usable:raise ValueError(f'workers must be between 1 and {usable}')
     return n
 
-def cpu_order(allowed=None,sysfs=Path('/sys/devices/system/cpu')):
-    """Use every physical core before assigning its SMT sibling."""
+def cpu_groups(allowed=None,sysfs=Path('/sys/devices/system/cpu')):
+    """Group the allowed logical CPU IDs by physical core where available."""
     allowed=sorted(allowed if allowed is not None else (os.sched_getaffinity(0) if hasattr(os,'sched_getaffinity') else range(os.cpu_count() or 1)))
     groups={}
     for cpu in allowed:
@@ -58,7 +58,11 @@ def cpu_order(allowed=None,sysfs=Path('/sys/devices/system/cpu')):
             key=(int((root/'physical_package_id').read_text()),int((root/'core_id').read_text()))
         except (OSError,ValueError):key=(0,cpu)
         groups.setdefault(key,[]).append(cpu)
-    cores=list(groups.values())
+    return list(groups.values())
+
+def cpu_order(allowed=None,sysfs=Path('/sys/devices/system/cpu')):
+    """Use every physical core before assigning its SMT sibling."""
+    cores=cpu_groups(allowed,sysfs)
     return [core[i] for i in range(max(map(len,cores),default=0)) for core in cores if i<len(core)]
 
 def cgroup_ancestors():
@@ -107,7 +111,7 @@ def memory():
         return dict(total=total,available=available,cgroup_headroom=headroom,cgroup_limit=limit,cgroup_peak=scope_peak,cgroup_oom_kills=oom_kills)
     if sys.platform=='darwin':
         import re
-        total=int(subprocess.check_output(['sysctl','-n','hw.memsize'],text=True))
+        total = os.sysconf('SC_PHYS_PAGES') * os.sysconf('SC_PAGE_SIZE')
         text=subprocess.check_output(['vm_stat'],text=True);page=int(re.search(r'page size of (\d+)',text)[1])
         fields={m[1]:int(m[2])*page for m in re.finditer(r'^([^:\n]+):\s*(\d+)\.',text,re.M)}
         # Conservative: do not count compressed memory as available.
@@ -171,16 +175,16 @@ def select_idle(slots,active,usage):
 
 
 def reclaim_idle(slots, active, usage, snapshot, reserve, candidate=None, candidate_peak=0,
-                 shared=0, *, running=()):
-    """Pick one idle worker, using the same ledger as the failed admission.
+                 shared=0, *, running=(), queue_empty=False):
+    """Pick one idle worker after the queue drains or when memory is needed.
 
-    Keep the candidate available for reuse except under actual memory pressure.
-    The caller takes a new memory sample before granting anything.
+    Keep warm workers for queued work where memory allows. A drained queue
+    can spawn a replacement later if an active attempt needs to requeue.
     """
     headroom, _, required = admission_budget(snapshot, reserve, running, candidate_peak,
                                              usage.get(candidate, 0), shared)
     pressure = headroom < 0 or snapshot['cgroup_headroom'] < cgroup_floor(snapshot)
-    if not pressure and (candidate is None or required <= headroom):
+    if not queue_empty and not pressure and (candidate is None or required <= headroom):
         return None
     idle = [slot for slot in slots if slot not in active and slot.pid and usage.get(slot, 0)>0
             and (pressure or slot is not candidate)]

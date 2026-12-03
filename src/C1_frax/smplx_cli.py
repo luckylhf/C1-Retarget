@@ -109,13 +109,14 @@ def single_auto(args,worker_factory=None):
     from .dispatch import pipeline_stages,use_unified
     out=Path(args.output).resolve();out.mkdir(parents=True,exist_ok=False)
     started=time.monotonic();attempts=[];selected=None;status='running';preview=None
+    deadline = float('inf') if args.budget is None else started + args.budget
     atomic_json(out/'run.json',dict(status=status,mode='auto',source='smplx'))
     worker=None
     try:
         prepare(args,out,timeout=args.budget)
         worker=(worker_factory or Worker)()
         for mode in pipeline_stages(args):
-            remaining=args.budget-(time.monotonic()-started)
+            remaining=deadline-time.monotonic()
             if remaining<=0: status='budget_exhausted';break
             stage=out/mode
             options=vars(args).copy();options.update(output=str(stage),input=str(Path(args.input).resolve()),mode=mode)
@@ -124,7 +125,7 @@ def single_auto(args,worker_factory=None):
             attempts.append(dict(mode=mode,**result))
             artifact=accepted_artifact(stage,result)
             if artifact:
-                selected=mode;status='accepted';preview=mode;break
+                selected=mode;status=result['quality'];preview=mode;break
             if result['status']=='complete': preview=mode
             if result['status']=='input_error': status='input_error';break
             if result['status']=='timeout': status='budget_exhausted';break
@@ -139,7 +140,7 @@ def single_auto(args,worker_factory=None):
                 preview_output=preview,training_npz=f'{selected}/training.npz' if selected else None,attempts=attempts)
     atomic_json(out/'selection.json',record)
     atomic_json(out/'accepted.json',dict(motions=[] if not selected else [dict(id='motion',training_npz=record['training_npz'],
-                sha256=sha(out/record['training_npz']))]))
+                sha256=artifact['training_sha256'], quality_status=status, pose_notes=artifact['pose_notes'])]))
     atomic_json(out/'run.json',dict(status='complete' if status in ('accepted','review','accepted_with_notes') else status,quality=status,mode='auto',
                 selected_output=selected,preview_output=preview,training_npz=record['training_npz'],total_wall_s=time.monotonic()-started))
     print(json.dumps(record,ensure_ascii=False,indent=2))

@@ -3,6 +3,7 @@ from dataclasses import replace
 import json
 from pathlib import Path
 import numpy as np
+from . import xsens
 from .bvh import load
 from .source_profile import lafan_foot
 from .math3d import unit, frame_yz, frame_xz
@@ -19,6 +20,23 @@ def head_relative_target(torso, head):
                    np.arctan2(-relative[:, 0, 1], relative[:, 1, 1]))
     lateral = np.column_stack([-np.sin(yaw), np.cos(yaw), np.zeros(len(yaw))])
     return frame_yz(lateral, np.cross(forward, lateral))
+
+
+def limit_head_target(robot, relative):
+    """Limit a torso-relative Z-Y target by the two named model ranges."""
+    forward = relative[:, :, 0]
+    yaw = np.arctan2(-relative[:, 0, 1], relative[:, 1, 1])
+    pitch = np.arctan2(-forward[:, 2], np.linalg.norm(forward[:, :2], axis=1))
+    angles = np.column_stack((yaw, pitch))
+    columns = 3 + robot.head_joints
+    limited = np.clip(angles, robot.lower[columns], robot.upper[columns])
+    saturated = np.abs(angles - limited) > 1e-12
+    changed = np.any(saturated, axis=1)
+    if changed.any():
+        from scipy.spatial.transform import Rotation
+        relative = relative.copy()
+        relative[changed] = Rotation.from_euler('ZY', limited[changed]).as_matrix()
+    return relative, saturated
 
 
 def rest_forearm_width(motion,side):
@@ -38,9 +56,14 @@ def rest_forearm_width(motion,side):
 
 
 def adapt(motion, source='auto'):
-    p,r=motion.fk();n=len(p['Hips']);fps=motion.fps
-    if source=='auto':
-        source='soma' if 'LeftShin' in p else ('mocap' if 'LeftHandIndex1' in p else 'lafan')
+    from ..source_integrity import resolve_source
+
+    source = resolve_source(motion, source)
+    style100 = source == 'mocap' and xsens.matches(motion.names)
+    if style100:
+        motion = replace(motion, names=[xsens.semantic_name(name) for name in motion.names])
+    p, r = motion.fk()
+    fps = motion.fps
     if source not in ('soma','lafan','mocap'):raise ValueError(source)
     hipname,kneename=('Leg','Shin') if source=='soma' else ('UpLeg','Leg')
     neck='Neck1' if source=='soma' else 'Neck'
@@ -53,7 +76,7 @@ def adapt(motion, source='auto'):
     pelvis_up=r['Hips']@np.array([0.,1.,0.] if source=='mocap' else [1.,0.,0.])
     root=frame_yz(p['Left'+hipname]-p['Right'+hipname],pelvis_up)
     torso=frame_yz(p['LeftArm']-p['RightArm'],p[neck]-p[spine])
-    t={'root_r':root,'torso_r':torso,'hips':p['Hips'],'source_type':source,'fps':fps,'sides':{},'p':p,'r':r}
+    t={'root_r':root,'torso_r':torso,'hips':p['Hips'],'source_type':source,'source_rig':'100style' if style100 else source,'fps':fps,'sides':{},'p':p,'r':r}
     if 'Head' in r:
         rest = replace(motion, local_p=np.asarray(motion.offsets)[None], local_r=np.broadcast_to(
             np.eye(3), (1, len(motion.names), 3, 3)))
@@ -61,11 +84,16 @@ def adapt(motion, source='auto'):
         neutral = frame_yz(rest_p['LeftArm'] - rest_p['RightArm'], rest_p[neck] - rest_p[spine])[0]
         # Some absolute-position BVHs carry the anatomy in frame translations.
         # In a degenerate OFFSET pose, use the initial animated frame to align it.
-        head_mount = (rest_r['Head'][0].T @ neutral if np.linalg.det(neutral) > .99
-                      else r['Head'][0].T @ torso[0])
+        if np.linalg.det(neutral) > .99:
+            head_mount = rest_r['Head'][0].T @ neutral
+            t['head_calibration'] = 'bvh_offsets'
+        else:
+            head_mount = r['Head'][0].T @ torso[0]
+            t['head_calibration'] = 'bvh_first_frame_degenerate_offsets'
         t['head_r'] = r['Head'] @ head_mount
     else:
         t['head_r'] = torso.copy()
+        t['head_calibration'] = 'neutral_missing_head'
     offsets=dict(zip(motion.names,motion.offsets))
     if source=='soma':
         fp=REFERENCE/'NVIDIA/soma_retargeter/assets/soma/contact_processing/soma_contact_config.json'
@@ -94,8 +122,12 @@ def adapt(motion, source='auto'):
                 if np.linalg.norm(offsets[toe])<.03:raise ValueError('Unusable mocap Foot End Site')
                 forward=np.array([0.,0.,1.]);up=np.array([0.,1.,0.])
                 foot_frame=frame_xz(r[ankle]@forward,r[ankle]@up)
-                forearm_local=rest_forearm_width(motion,s)
-                foot_cal='mocap Y-up foot frame; parsed End Site toe; inferred heel'
+                if style100:
+                    forearm_local = np.asarray(xsens.TRANSVERSE_AXIS)
+                    foot_cal = '100STYLE XSens Y-up ankle; authored toe joint; inferred heel'
+                else:
+                    forearm_local = rest_forearm_width(motion,s)
+                    foot_cal = 'mocap Y-up foot frame; parsed End Site toe; inferred heel'
             else:
                 foot_frame,heel,toe_p,foot_cal,scene=lafan_foot(motion,p,r,s)
                 t['scene_ground']=scene
@@ -127,6 +159,17 @@ def adapt(motion, source='auto'):
             width=p[s+'HandIndex1']-p[s+'HandPinky1']
             width=unit(width-(width*forward).sum(axis=1,keepdims=True)*forward)
             hand_method='finger bases: middle direction and index-minus-pinky width'
+        elif style100:
+            hand, tip = s+'Hand', s+'Hand__EndSite'
+            if tip in p and np.linalg.norm(offsets[tip]) > 1e-10:
+                forward = unit(p[tip] - p[hand])
+                marker = 'wrist End Site'
+            else:
+                forward = unit(r[hand] @ unit(offsets[hand]))
+                marker = 'wrist offset'
+            width = r[hand] @ forearm_local
+            width = unit(width - (width * forward).sum(axis=1, keepdims=True) * forward)
+            hand_method = f'100STYLE XSens {marker}; transverse axis inferred from neutral T-pose'
         else:
             forward=unit(r[s+'Hand']@unit(offsets[s+'Hand']))
             width=unit(r[s+'Hand']@np.array([0.,-1.,0.]))

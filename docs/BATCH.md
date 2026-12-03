@@ -25,13 +25,25 @@ C1_frax batch manifest.json outputs/batch-refine \
   --mode refine --workers auto
 ```
 
-`--budget` 是批次总时限。`--repair-budget` 覆盖每条动作的默认精修时限，也就是整条输入按 50 Hz 换算的总帧数 × 0.5 秒。各路线启用的精修阶段共用该截止时间。专项单次求解最多 20 秒，B 和 C 的 V8 单段求解最多 50 秒，提前完成即继续派发。耗尽时保留已采用结果和待处理记录，随后独立终验。并发受内存和磁盘准入限制，可通过 `--disk-reserve-gib` 配置磁盘保留量，默认 80 GiB。
+常规 `refine` 批次的每条动作默认给中段精修 0.7 秒 × 50 Hz 等效输入帧数。初解、末尾时序、限速补帧和终验分别计时。可用 `--repair-budget SECONDS` 指定每条动作的中段秒数，`--budget` 指定批次总时限，`--frax-timeout` 指定单条 worker 时限。
 
-批处理也可指定 `--repair-budget unlimited`，取消每条动作的精修总时限。批次总时限 `--budget`（默认 1,800 秒）和显式指定的 `--frax-timeout` 仍会限制实际运行时间。
-
-批处理省略 `--refine-flow` 时使用 A 基线，按专项顺序轮转。测试 B 时传 `--mode refine --refine-flow B`，采用前置落地、专项和 V8 交替、最后时序修复。测试 C 时传 `--mode refine --refine-flow C`，按支撑相位和重叠窗口联解。对比时保持清单、初解选项和预算一致，各写入新的输出目录。续跑 B 或 C 批次时显式传入原路线。 [精修流程对照](../README.md#精修流程-abc)
+有限预算下，普通专项、A 的支撑相腿部与平台专项、跨脚重建分别最多 20、40、90 秒。显式使用 `--repair-budget unlimited` 时取消这三种候选时限和中段总时限。B、C 的 V8 单段上限另计。中段耗尽后按已采用轨迹完成收尾和终验。 [转换流程](PIPELINE.md)
 
 `--segmented` 把已校验的 Frax 初解落盘后交给单独的精修进程。`--capacity-scheduler` 可按 CPU 和内存预算派发初解和精修任务。用 `C1_frax batch --help` 查看资源配置参数。
+
+## CPU 与内存共享池
+
+安装后可用 `C1_frax_pool` 运行 Fast 或 Refine A。也可在已配置的 Python 环境调用 `python -m C1_frax.memory_pool_batch`。共享池按阶段发放和归还 CPU、内存额度，复用通过哈希核验的基础模型及带脚部凸包的碰撞模型。几何复检默认串行，`--audit-workers 2` 可在资源允许且全片至少 96 帧时借用辅助进程。结果、准入和回收分别记录在 `status.json` 和 `memory_events.jsonl`。
+
+```sh
+C1_frax_pool manifest.json outputs/pool-fast --mode fast
+C1_frax_pool manifest.json outputs/pool-fast --mode fast --resume
+C1_frax_pool manifest.json outputs/pool-refine --mode refine --repair-budget unlimited
+```
+
+共享池可接收在清单中标为 `smplx` 的输入，其人体准备参数与单条转换相同。续跑使用原清单、模式及选项，校验已经完成的产物，并对中断的 Refine A 项验证检查点身份及文件哈希。
+
+批次 `accepted.json` 收录完全通过和带姿态备注通过的训练产物，逐条记录 `quality_status`、`pose_notes` 和文件哈希。共享池续跑时，可对经过产物校验的旧版带备注结果从原 `motion.npz` 补导训练文件。
 
 ## 续跑与诊断
 

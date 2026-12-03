@@ -14,6 +14,14 @@ POLICY='full_feet_and_external_foot_shin_v1'
 _CACHE=OrderedDict()
 
 
+def offline_collision_geoms(model):
+    """Select declared collision geoms, excluding the simulator's sole primitives."""
+    foot_bodies = [model.body(layout['bodies']['foot']).id for layout in SIDE_LAYOUT.values()]
+    sole_types = (mujoco.mjtGeom.mjGEOM_CYLINDER, mujoco.mjtGeom.mjGEOM_CAPSULE)
+    sole_primitives = np.isin(model.geom_type, sole_types) & np.isin(model.geom_bodyid, foot_bodies)
+    return np.flatnonzero((model.geom_group == COLLISION_GROUP) & ~sole_primitives)
+
+
 def vertices(robot,geom,body):
     m=robot.m;mid=int(m.geom_dataid[geom])
     v=m.mesh_vert[m.mesh_vertadr[mid]:m.mesh_vertadr[mid]+m.mesh_vertnum[mid]]
@@ -39,7 +47,17 @@ def augmented(robot):
     if key in _CACHE:
         _CACHE.move_to_end(key);_,model,record=_CACHE[key]
         return model,copy.deepcopy(record)
-    saved=robot.d.qpos.copy();spec=mujoco.MjSpec.from_file(robot.path);record={'policy':POLICY,'sides':{}}
+    from .model_cache import load_full_collision
+    cached = load_full_collision(robot)
+    model, record = build_augmented(robot) if cached is None else cached
+    _CACHE[key]=(robot.m,model,record)
+    while len(_CACHE)>1:_CACHE.popitem(last=False)
+    return model,copy.deepcopy(record)
+
+
+def build_augmented(robot):
+    from .model_cache import model_spec
+    saved=robot.d.qpos.copy();spec=model_spec(robot.path);record={'policy':POLICY,'sides':{}}
     try:
         robot.set(np.r_[0.,0.,1.,np.zeros(JOINT_COUNT)],np.eye(3))
         for side,suffix in (('Left','l'),('Right','r')):
@@ -87,9 +105,7 @@ def augmented(robot):
     extra += [model.geom(name).id for v in record['sides'].values() for name in v['external_parts']+[v['shaft_geom']]]
     ids=np.unique(np.r_[ids,extra])
     model.geom_contype[ids]=1;model.geom_conaffinity[ids]=1
-    _CACHE[key]=(robot.m,model,record)
-    while len(_CACHE)>1:_CACHE.popitem(last=False)
-    return model,copy.deepcopy(record)
+    return model,record
 
 
 def groups(model,record,ids):

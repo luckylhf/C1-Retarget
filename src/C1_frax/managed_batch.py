@@ -87,7 +87,8 @@ class Slot(Worker):
 
 def timeout_for(args,mode,frames):
     explicit=getattr(args,mode+'_timeout',None)
-    if explicit is None and getattr(args,'profile',None) in ('fast','refine'):return args.budget
+    if explicit is None and getattr(args,'profile',None) in ('fast','refine'):
+        return float('inf') if args.budget is None else args.budget
     return explicit if explicit is not None else (max(900.,300.+.5*frames) if mode=='frax' else max(1800.,600.+1.5*frames))
 
 def finish(record,response,mode,folder,out,allow_collision_v8=False):
@@ -99,7 +100,7 @@ def finish(record,response,mode,folder,out,allow_collision_v8=False):
         folder.mkdir(parents=True,exist_ok=True);(folder/'training.npz').unlink(missing_ok=True)
         atomic_json(folder/'run.json',{k:v for k,v in attempt.items() if k!='result'})
     if selection:
-        record.update(status='accepted',selected_mode=mode,selected_output=str(folder.relative_to(out)),training_npz=str((folder/'training.npz').relative_to(out)),**selection)
+        record.update(status=attempt['quality'],selected_mode=mode,selected_output=str(folder.relative_to(out)),training_npz=str((folder/'training.npz').relative_to(out)),**selection)
     elif attempt['status']=='input_error':record['status']='input_error'
     else:record['status']='pending'
     result=attempt.pop('result',None)
@@ -300,10 +301,16 @@ def restore(args,out,content,cases,snapshot):
                 scheduler_update({k:ident[k] for k in snapshot},snapshot)
             if ident.get('conversion_contract')!=conversion_contract(args):
                 raise ValueError('Resume conversion parameters changed')
-        if record['status']=='accepted':
-            attempt=next(a for a in reversed(record['attempts']) if a['mode']==record['selected_mode'])
-            if not accepted_artifact(out/attempt['output'],dict(attempt,result=json.loads((out/attempt['output']/'run.json').read_text()))):
+        if record.get('training_npz') or record['status']=='accepted':
+            attempt=next((a for a in reversed(record['attempts']) if a['output']==record['selected_output']), None)
+            if attempt is None:
+                raise ValueError('Resume accepted selection has no matching attempt')
+            selection = accepted_artifact(out/attempt['output'],dict(attempt,result=json.loads((out/attempt['output']/'run.json').read_text())))
+            path = str(Path(attempt['output'])/'training.npz')
+            if (not selection or record['status'] != attempt.get('quality') or record['training_npz'] != path
+                    or record.get('training_sha256') != selection['training_sha256']):
                 raise ValueError('Resume accepted artifact did not validate')
+            record.update(selection)
         elif record['status'] not in ('input_error','review','accepted_with_notes','failed'):record['status']='pending'
     atomic_json(out/('batch.before_resume.'+str(time.time_ns())+'.json'),previous)
     if changes:
@@ -327,6 +334,7 @@ def _run(args,slot_factory,monitor):
     from .dynamic_resources import CpuAdmission
     cpu_admission=CpuAdmission(os.sched_getaffinity(0) if hasattr(os,'sched_getaffinity') else range(res.cpu_count()),nworkers) if dynamic else None
     started=time.monotonic();last_checkpoint=started;last_heartbeat=started;loop_seconds=0.;usage={};state='running';phase='prepare';active={};slots=[];last=0.;stopped=False;wait_since=None;last_reason=None
+    deadline = float('inf') if args.budget is None else started + args.budget
     records=[dict(case=c['id'],status='pending',attempts=[],selected_mode=None,selected_output=None,training_npz=None) for c in cases]
     snapshot=static_identity();previous=None
     learning=MemoryLearning(res.state_root(),dict(identity=snapshot,execution=dict(
@@ -398,7 +406,7 @@ def _run(args,slot_factory,monitor):
         now=time.monotonic()
         live=dict(schema=2,mode=args.mode,status=state,phase=phase,
             updated_at=time.time(),elapsed_s=now-started,
-            accepted=sum(r['status']=='accepted' for r in records),
+            accepted=sum(bool(r.get('training_npz')) for r in records),
             counts=dict(Counter(r['status'] for r in records)),
             resources=policy,memory=snap,resource_wait_reason=last_reason,
             priority_wait=priority_wait,sampled_resource_peaks=observed,
@@ -422,7 +430,8 @@ def _run(args,slot_factory,monitor):
         if full:
             accepted=[]
             for c,r in zip(cases,records):
-                if r['status']=='accepted':accepted.append(dict(case=r['case'],input=c['input'],input_sha256=c['input_sha256'],mode=r['selected_mode'],output=r['selected_output'],training_npz=r['training_npz'],training_sha256=r['training_sha256'],fingerprint=r['fingerprint']))
+                if r['training_npz']:
+                    accepted.append(dict(case=r['case'],input=c['input'],input_sha256=c['input_sha256'],mode=r['selected_mode'],output=r['selected_output'],training_npz=r['training_npz'],training_sha256=r['training_sha256'],fingerprint=r['fingerprint'],quality_status=r['status'],pose_notes=r['pose_notes']))
             atomic_json(out/'accepted.json',dict(schema=1,path_base='batch output directory',motions=accepted))
             atomic_json(out/'batch.json',dict(live,
                 stage_order=['frax_initial','frax_repair'] if segmented else (list(pipeline_stages(args)) if args.mode=='auto' else [args.mode]),
@@ -543,7 +552,7 @@ def _run(args,slot_factory,monitor):
             if cpu_admission:cpu_admission.sample([os.getpid()]+[s.pid for s in slots])
             dispatch_limit=min(admission.value['workers'],nworkers,memory_queue.limit)
             if stopped or stop_path.exists():state='interrupted';abort('interrupted');break
-            if time.monotonic()-started>=args.budget:state='budget_exhausted';abort('budget_exhausted');break
+            if time.monotonic()>=deadline:state='budget_exhausted';abort('budget_exhausted');break
             free=res.shutil.disk_usage(out).free
             if free<disk_floor:state='resource_exhausted';last_reason='disk_reserve';abort('resource_exhausted');break
             for slot,item in list(active.items()):
@@ -630,9 +639,10 @@ def _run(args,slot_factory,monitor):
                     item['peak']=item['grant']
                 else:item['peak']=memory_queue.peak(mode,cases[i]['source'],frames[i],admission.value['stages'][mode]['bytes_per_output_frame'],estimate)
             snap=monitor()
-            victim=res.reclaim_idle(slots,active,usage,snap,reserve)
+            victim=res.reclaim_idle(slots,active,usage,snap,reserve,queue_empty=not queue)
             if victim is not None:
-                victim.close();pool_stats['pressure_recycles']+=1
+                victim.close()
+                pool_stats['pressure_recycles' if queue else 'tail_idle_recycles']+=1
                 # Both snapshot and PSS must be refreshed together next loop.
                 continue
             critical,waiting=pressure(snap,reserve)
@@ -808,7 +818,7 @@ def _run(args,slot_factory,monitor):
                         stage_memory.register(idle,active[idle])
                         if initial:stage_memory.protected=None
                 pool_stats['resident_reuses' if idle.pid else 'process_starts']+=1
-                idle.start(job,min(timeout_for(args,mode,frames[i]),max(.01,args.budget-(time.monotonic()-started))))
+                idle.start(job,min(timeout_for(args,mode,frames[i]),max(.01,deadline-time.monotonic())))
                 snap=monitor()
                 for key in burst_headroom:
                     burst_headroom[key]=min(burst_headroom[key],snap[key])
@@ -826,7 +836,7 @@ def _run(args,slot_factory,monitor):
         if static_identity()!=snapshot:
             state='identity_changed'
             for r in records:
-                if r['status']=='accepted':r.update(status='identity_changed',selected_mode=None,selected_output=None,training_npz=None)
+                if r['training_npz']:r.update(status='identity_changed',selected_mode=None,selected_output=None,training_npz=None)
         if state=='running':
             state='initial_incomplete' if segmented and len(ready_initial)!=len(cases) else 'complete'
         for r in records:

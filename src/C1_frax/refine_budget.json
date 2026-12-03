@@ -1,4 +1,6 @@
 {
   "specialist_candidate_seconds": 20,
-  "v8_segment_seconds": 50
+  "cross_foot_reconstruction_seconds": 90,
+  "v8_segment_seconds": 50,
+  "a_order": "phase"
 }

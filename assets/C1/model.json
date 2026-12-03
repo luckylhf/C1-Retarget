@@ -3,8 +3,8 @@
   "head": "actuated_yaw_pitch",
   "hands": "fixed_dummy_hands",
   "source": "Walker_C1_Model_All/urdf/walker_c1_with_dummyhands.urdf",
-  "model_sha256": "29a4eac36b7230f590eaa0b9194b9c88100c5780bd3194b3a6af7f04d6033c87",
-  "urdf_sha256": "b075f2256344125ea62555a91bcf73133bd7dd43e5977c2b451563d3db292871",
+  "model_sha256": "9c9a1357f53a82b8c88fcb39b007e8394b88ed3854334b90e3f934cbeb0ae54e",
+  "urdf_sha256": "de0699458bea91ed1b0b45794603495d73097ac0306a6bd2f262532d23ff41d2",
   "joint_names": [
     "L_hip_pitch_joint",
     "L_hip_roll_joint",

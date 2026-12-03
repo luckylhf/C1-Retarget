@@ -65,3 +65,32 @@ def test_jitter_fit_constrains_slip_between_individually_valid_anchors():
     assert geometry.last['contact_regression_m'] > .0005
     geometry.evaluate(candidate / 2.)
     assert geometry.last['contact_regression_m'] == 0.
+
+
+def test_scene_audit_uses_foot_hull_and_excludes_sole_capsules(monkeypatch):
+    from copy import copy
+
+    from C1_frax import scene_support
+    from C1_frax.v8.robot import Robot
+
+    robot = Robot()
+    foot = robot.sides['Left']
+    pose = np.r_[0., 0., 1., np.zeros(JOINT_COUNT)]
+    robot.set(pose, np.eye(3))
+    x, y, z = robot.point(foot['foot'], foot['sole'])
+    rows = np.repeat(pose[None], 2, axis=0)
+    rotations = np.repeat(np.eye(3)[None], 2, axis=0)
+
+    build_scene = scene_support.scene_model
+
+    def scene_with_protruding_capsule(path, boxes_json):
+        model = copy(build_scene(path, boxes_json))
+        model.geom('L_ankle_roll_link_collision_5').pos[2] -= .015
+        return model
+
+    monkeypatch.setattr(scene_support, 'scene_model', scene_with_protruding_capsule)
+    # The lower platform intersects the displaced capsule and clears the visual hull.
+    platform = dict(id='sole_test', center_m=[x, y, z - .023], half_size_m=[.03, .03, .02])
+    assert scene_support.audit_scene(robot, rows, rotations, {}, [platform])['penetrating_samples'] == []
+    platform['center_m'][2] += .009
+    assert scene_support.audit_scene(robot, rows, rotations, {}, [platform])['penetrating_samples'] == list(range(9))

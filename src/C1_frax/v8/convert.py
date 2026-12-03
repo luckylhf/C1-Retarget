@@ -30,7 +30,7 @@ def support_solver(cfg):
     if mode=='legacy_slsqp':return legacy_support
     raise ValueError('Unknown support_refinement: '+str(mode))
 
-def convert(bvh,output,source='auto',model=DEFAULT_MODEL,fps=None,config=None,max_frames=None,no_contacts=False,initial_solver=None,refine=True,prepared_input=None,unified_repair=False,repair_similarity='soft',profile=None,repair_budget=None,continue_from=None,resume_recheck=False,allow_local_slowdown=False,bvh_units='cm',bvh_translations='absolute',foot_contact=DEFAULT_FOOT_CONTACT,initial_only=False,initial_from=None,initial_marker=None,scene=None,scene_hash=None,repair_modules=None,repair_plan_only=False, ground_running=False, *, refine_flow=DEFAULT_REFINE_FLOW):
+def convert(bvh,output,source='auto',model=DEFAULT_MODEL,fps=None,config=None,max_frames=None,no_contacts=False,initial_solver=None,refine=True,prepared_input=None,unified_repair=False,repair_similarity='soft',profile=None,repair_budget=None,continue_from=None,resume_recheck=False,allow_local_slowdown=False,bvh_units='cm',bvh_translations='absolute',foot_contact=DEFAULT_FOOT_CONTACT,initial_only=False,initial_from=None,initial_marker=None,scene=None,scene_hash=None,repair_modules=None,repair_plan_only=False, ground_running=False, *, refine_flow=DEFAULT_REFINE_FLOW,resume_same_round=False):
     from ..resource_events import phase
     phase('preprocessing',compile_possible=initial_solver is not None and not getattr(initial_solver,'strict',False))
     start=time.monotonic();output=Path(output)
@@ -99,7 +99,8 @@ def convert(bvh,output,source='auto',model=DEFAULT_MODEL,fps=None,config=None,ma
             raise MotionInputError(str(error)) from error
     if source_review is not None or boxes:
         from ..source_support import apply as assign_support
-        support_review = assign_support(t,robot,boxes)
+        infer_gravity = profile=='refine' and refine_flow=='A' and t['source_type']=='lafan' and not no_contacts
+        support_review = assign_support(t,robot,boxes,infer_gravity=infer_gravity)
     else:
         support_review = None
     if source_review is not None:
@@ -107,6 +108,7 @@ def convert(bvh,output,source='auto',model=DEFAULT_MODEL,fps=None,config=None,ma
         source_review['support']=support_review
         from ..cli import atomic_json
         atomic_json(output.with_suffix('.source_review.json'),source_review)
+    inferred_platforms = (support_review or {}).get('gravity_inferred_platforms',[])
     timing=None;source_time=None;joint_indices=None
     timing_archive=None
     if allow_local_slowdown:
@@ -159,7 +161,8 @@ def convert(bvh,output,source='auto',model=DEFAULT_MODEL,fps=None,config=None,ma
         metadata = repair_output(robot, t, None, meta, payload, output, initial_solver, repair_budget=repair_budget,
                                  continue_from=continuation, repair_modules=repair_modules,
                                  plan_only=repair_plan_only, segment_cascade=True,
-                                 resume_same_round=continuation is not None, refine_flow=refine_flow)
+                                 resume_same_round=continuation is not None, refine_flow=refine_flow,
+                                 allow_contact_retime=allow_local_slowdown)
         return finish_refine(metadata)
     stage_times={};stage_start=time.monotonic()
     if hasattr(initial_solver,'source_time_s'):
@@ -173,9 +176,10 @@ def convert(bvh,output,source='auto',model=DEFAULT_MODEL,fps=None,config=None,ma
     if profile == 'fast' and initial_solver is not None:
         initial_weights = initial_weights | cfg.get('fast_initial_solver', {})
     x,records=(solve if initial_solver is None else initial_solver)(robot,t,initial_weights,lambda i,n:print(f'{output.stem}: {i}/{n} {time.monotonic()-start:.1f}s',flush=True))
-    if boxes:
+    robot.clip_head_angles(x[:, 3:])
+    if boxes or inferred_platforms:
         from ..scene_support import fit as fit_scene
-        x = fit_scene(robot,t,x)
+        x = fit_scene(robot,t,x,measured_count=len(boxes))
     stage_times['initial_ik']=time.monotonic()-stage_start
     raw_frax=getattr(initial_solver,'baseline',None)
     if source_time is not None and timing_archive is None and not getattr(initial_solver,'defer_joint_retiming',False):
@@ -302,8 +306,9 @@ def convert(bvh,output,source='auto',model=DEFAULT_MODEL,fps=None,config=None,ma
     quat=Rotation.from_matrix(result_root_r).as_quat()
     for i in range(1,len(quat)):
         if quat[i]@quat[i-1]<0:quat[i]*=-1
-    payload={'fps':motion.fps,'root_pos':x[:,:3].astype(np.float32),'root_rot':quat.astype(np.float32),
-        'dof_pos':x[:,3:].astype(np.float32),'joint_names':robot.names,'quat_order':'xyzw',
+    stored = robot.export_rows(x)
+    payload={'fps':motion.fps,'root_pos':stored[:,:3].copy(),'root_rot':quat.astype(np.float32),
+        'dof_pos':stored[:,3:].copy(),'joint_names':robot.names,'quat_order':'xyzw',
         'local_body_pos':None,'link_body_list':None,'model_sha256':sha(robot.path),'robot':robot_profile.ROBOT_ID}
     sample_times = source_origin + np.arange(len(x), dtype=float)/motion.fps if source_time is None else source_time
     payload.update(source_time_s=sample_times,source_frame_float=sample_times*motion.input_fps,source_fps=motion.input_fps)
@@ -353,7 +358,7 @@ def convert(bvh,output,source='auto',model=DEFAULT_MODEL,fps=None,config=None,ma
         'joint_names':robot.names,'quat_order':'xyzw','units':'metres/radians','cpu_only':True,
         'official_reference_commit':'cbdb2b494a2af82137bf9b6f15122d60167281c4','official_runtime':False,
         'prepared_targets_sha256':prepared_targets_sha256,'configuration':cfg,'contacts_enabled':not no_contacts,'source_floor_m':t['floor'],'leg_scale':t['scale'],
-        'ground_calibration':t['ground_calibration'],'multicontact':t['multicontact_record'],
+        'ground_calibration':t['ground_calibration'],'head_calibration':t.get('head_calibration'),'multicontact':t['multicontact_record'],
         'body_contact_solver':robot.body_contact_qp_summary,
         'body_contact_task_policy':'bounded extra-body normal cues with existing foot support, linear body support without foot plants; independent hard mesh clearance and foot XYZ constraints',
         'body_contact_models':[{k:v for k,v in c.items() if k not in ('mode','confidence','anchors','source_surface_height','source_surface_point')} for c in t['body_contacts']],
@@ -380,8 +385,10 @@ def convert(bvh,output,source='auto',model=DEFAULT_MODEL,fps=None,config=None,ma
         meta['initial_torso_alignment'] = waist_tracking_report(robot, t, initial_x)
     if support_review is not None:
         meta['source_support_review']=support_review
-    if boxes:
+    if boxes or inferred_platforms:
         meta['scene_support']=dict(boxes=boxes,sha256=scene_digest)
+        if inferred_platforms:
+            meta['scene_support']['gravity_inferred_platforms']=inferred_platforms
     if source_review is not None:
         meta['source_review']=dict(policy=source_review['policy'], report='motion.source_review.json',
                                    native_frame_count=source_review['frame_count'],
@@ -410,7 +417,7 @@ def convert(bvh,output,source='auto',model=DEFAULT_MODEL,fps=None,config=None,ma
         if profile in ('fast','refine'):
             from ..refine_pipeline import repair_output
             legacy_v8 = v8_refine or legacy_seed or v8_resume
-            meta=repair_output(robot,t,x,meta,payload,output,initial_solver,repair_budget=repair_budget,continue_from=continue_from,resume_recheck=resume_recheck,repair_modules=repair_modules,plan_only=repair_plan_only,v8_candidates=legacy_v8,segment_cascade=not legacy_v8,refine_flow=refine_flow)
+            meta=repair_output(robot,t,x,meta,payload,output,initial_solver,repair_budget=repair_budget,continue_from=continue_from,resume_recheck=resume_recheck,repair_modules=repair_modules,plan_only=repair_plan_only,v8_candidates=legacy_v8,segment_cascade=not legacy_v8,refine_flow=refine_flow,resume_same_round=resume_same_round,allow_contact_retime=allow_local_slowdown)
         else:
             from ..unified_repair import repair_output
             meta=repair_output(robot,t,x,meta,payload,output,initial_solver,repair_similarity,collision_reference=collision_reference)

@@ -33,11 +33,11 @@ def verify(folder,identity,recheck=False):
     from .cli import sha
     old=json.loads((folder/'identity.json').read_text())
     if recheck:
-        initial={'scene_support.py','robot_profile.py','smplx_input.py','smplx_source.py','source_integrity.py','source_support.py','human_motion_constants.py','v8/bvh.py','foot_transition.py','contact_phase.py','phase_height.py','phase_path.py','ik.py','pelvis_priority.py','kinematics.py','shoulder_reference.py',
+        initial={'scene_support.py','robot_profile.py','smplx_input.py','smplx_source.py','source_integrity.py','source_support.py','human_motion_constants.py','v8/bvh.py','foot_transition.py','contact_phase.py','phase_height.py','phase_path.py','ik.py','pelvis_priority.py','kinematics.py','shoulder_reference.py','contact_routed_initial.py',
                  'frax_foot_constraints.py','frax_arm_constraints.py','airborne.py',
-                 'v8/contacts.py','v8/multicontact.py','retiming.py'}
+                 'v8/contacts.py','v8/multicontact.py','v8/source.py','v8/xsens.py','v8/solver.py','source_speed.py','refine_platform.py','retiming.py'}
         safety={'acceptance.py','quality_pose.py','quality_v8.py','audit_cache.py','support_quality.py','temporal_quality.py','ankle_collision.py',
-                'v8/audit.py','v8/anatomy.py','v8/robot.py','v8/self_collision.py'}
+                'v8/audit.py','v8/anatomy.py','v8/robot.py','v8/self_collision.py','foot_collision.py','model_cache.py'}
         names=set(old['implementation'])|set(identity['implementation'])
         for name in names:
             before, after = old['implementation'].get(name), identity['implementation'].get(name)

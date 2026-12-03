@@ -4,6 +4,8 @@
 
 `--source` 可选 `lafan`、`soma`、`mocap` 或 `auto`。单位用 `--bvh-units cm|m|mm`，位置通道约定用 `--bvh-translations absolute|offset`。默认 `cm/absolute`。使用其他约定时显式指定。默认脚接触 v2 可改用 v1 做同输入对照。
 
+`--source auto` 会把 100STYLE 的 XSens 骨架识别为 `mocap`，也可以显式指定 `--source mocap`。转换时按 XSens 静止姿态约定建立手掌和前臂横轴，速度审查与断点检测使用同一套关节映射。双侧标定方法记录在 `motion.json` 的 `source_calibration`。
+
 使用 LaFAN 或 SOMA 时，准备相应的 `lafan1_surfaces.json` 或 `soma_surfaces.json`，将 `C1_FRAX_SOURCE_GEOMETRY` 指向文件所在目录。发行包中的对应输入要依赖这个目录。 [几何来源与配置](../src/C1_frax/v8/reference/SOURCE_GEOMETRY.md)
 
 BVH 和 SMPL-X 在重采样前检查整条原生序列，在输出采样网格上再查一遍。邻域跳变使用 4 倍步幅及 0.65 m/s、120°/s 的工程去噪底线。50 Hz 下这两个底线相当于每帧约 1.3 cm 和 2.4°。原生跳变与处置写在 `motion.source_review.json` 的 `events`。50 Hz 复检将邻域证据和对应的已检查原生帧对照。确认由重采样引入的跳变时，固定两端并以原生帧重建。无法重建的异常会阻止训练导出。处置记录保存在 `resampled`，包含采样帧号和对应原帧号。
@@ -57,4 +59,4 @@ C1_frax convert /path/to/input.pt outputs/smplx_preview \
 | `motion.stage_*.npz`、`motion.full_chain.json` | 初解、落地及触发时的保护式 Frax 各阶段 |
 | `repair.json` | 局部候选的执行顺序和采纳结果。B、C 的 V8 段另见 `cascade_segments.json`。 |
 | `pipeline.md`、`quality.json`、`run.json` | 可读处理报告、独立终验和运行记录 |
-| `training.npz` | `refine` 质量标记为空时生成的训练轨迹 |
+| `training.npz` | `refine` 完全通过或仅带姿态备注通过时生成的训练轨迹，包含 `quality_status` 和 `pose_notes` |

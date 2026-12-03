@@ -1,5 +1,5 @@
 """Walker C1 geometry: bounded same-leg exclusion, retained other collisions."""
-from C1_frax.robot_profile import JOINT_COUNT
+from C1_frax.robot_profile import COLLISION_GROUP, JOINT_COUNT
 import itertools
 
 import mujoco
@@ -29,6 +29,21 @@ def raw_distances(model):
     return np.array([mujoco.mj_geomDistance(model.m, model.configuration.data,
                                           int(a), int(b), model.cfg['detection_m'], None)
                      for a, b in model.pairs])
+
+
+def test_simulation_foot_capsules_are_excluded_from_offline_pairs(model):
+    robot = model.r
+    m = robot.m
+    capsule_names = set()
+    for side in robot.sides.values():
+        ids = np.flatnonzero((m.geom_group == COLLISION_GROUP) & (m.geom_bodyid == side['foot']))
+        assert len(ids) == 7
+        assert np.all(m.geom_type[ids] == mujoco.mjtGeom.mjGEOM_CAPSULE)
+        assert m.geom_contype[ids].all() and m.geom_conaffinity[ids].all()
+        np.testing.assert_allclose(m.geom_size[ids, 0], .0115)
+        capsule_names.update(m.geom(int(g)).name for g in ids)
+    for collision in (model, CollisionModel(robot)):
+        assert capsule_names.isdisjoint(name for pair in collision.names for name in pair)
 
 
 def test_both_sides_include_all_limit_corners_and_float32_endpoints(model):
@@ -124,3 +139,19 @@ def test_submodels_and_initial_foot_qp_apply_the_same_rule(model):
     assert excluded.any()
     np.testing.assert_array_equal(G[excluded], 0.)
     assert (h[excluded] > 0.).all()
+
+
+@pytest.mark.parametrize('sole_type', ['cylinder', 'capsule'])
+def test_offline_excludes_sole_primitives_but_keeps_other_colliders(sole_type):
+    from C1_frax.foot_collision import offline_collision_geoms
+    from C1_frax.robot_profile import SIDE_LAYOUT
+
+    feet = [layout['bodies']['foot'] for layout in SIDE_LAYOUT.values()]
+    model = mujoco.MjModel.from_xml_string(
+        '<mujoco><worldbody>' + ''.join(
+            f'<body name="{foot}"><geom name="{foot}_sole" type="{sole_type}" '
+            'size=".01 .02" group="3"/></body>' for foot in feet
+        ) + '<body name="shin"><geom name="shin_collision" type="capsule" '
+        'size=".01 .02" group="3"/></body></worldbody></mujoco>'
+    )
+    assert list(offline_collision_geoms(model)) == [model.geom('shin_collision').id]

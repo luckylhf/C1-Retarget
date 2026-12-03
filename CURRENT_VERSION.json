@@ -7,11 +7,12 @@
   "default_refine_flow": "A",
   "robot": "walker_c1_31",
   "window_budget_s": 50,
-  "default_repair_seconds_per_frame": 0.5,
+  "default_repair_seconds_per_frame": 0.7,
   "default_repair_frame_basis": "full_input_at_50hz",
   "specialist_candidate_budget_s": 20,
   "refine_budget_config": "src/C1_frax/refine_budget.json",
   "validation_scope": "offline kinematics, declared geometry and finite inter-frame sampling",
   "hardware_validation": "not_performed",
-  "full_library_validation": "not_performed"
+  "full_library_validation": "not_performed",
+  "default_repair_budget_scope": "middle_refine"
 }

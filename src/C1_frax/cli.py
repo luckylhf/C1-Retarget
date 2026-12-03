@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 import time
 
-from .contract import (DEFAULT_FOOT_CONTACT, DEFAULT_REFINE_FLOW, REFINE_FLOWS,
+from .contract import (DEFAULT_FOOT_CONTACT, DEFAULT_REFINE_FLOW, DEFAULT_REFINE_SECONDS_PER_FRAME, REFINE_FLOWS,
                        UNLIMITED_REPAIR_BUDGET, uses_original_frax)
 
 
@@ -24,6 +24,12 @@ def _repair_budget_arg(value):
     if not math.isfinite(seconds) or seconds <= 0:
         raise error
     return seconds
+
+
+def add_repair_budget_option(parser):
+    parser.add_argument('--repair-budget', type=_repair_budget_arg, metavar='SECONDS|unlimited',
+                        help=f'Refine defaults to {DEFAULT_REFINE_SECONDS_PER_FRAME} seconds per 50 Hz input frame '
+                             'for middle refine; use unlimited to remove the stage budget and specialist candidate deadlines')
 
 
 def sha(path):
@@ -87,9 +93,9 @@ def identity(args):
     return info
 
 
-def export_training(*args):
+def export_training(*args, **kwargs):
     from .acceptance import export_training as export
-    return export(*args)
+    return export(*args, **kwargs)
 
 
 def convert(args):
@@ -165,7 +171,8 @@ def convert(args):
                     initial_only=initial_only,initial_from=initial_from,initial_marker=initial_marker,scene=getattr(args,'scene',None),scene_hash=ident.get('conversion_contract',{}).get('scene_sha256'),
                     repair_modules=getattr(args,'repair_modules',None),repair_plan_only=getattr(args,'repair_plan_only',False),
                     ground_running=getattr(args,'ground_running',False),
-                    refine_flow=ident['conversion_contract'].get('refine_flow', DEFAULT_REFINE_FLOW))
+                    refine_flow=ident['conversion_contract'].get('refine_flow', DEFAULT_REFINE_FLOW),
+                    resume_same_round=getattr(args,'resume_same_round',False))
         if getattr(args,'repair_plan_only',False):
             record = dict(status="repair_planned", frames=meta["output_frames"], workload=meta["_repair_plan"])
             atomic_json(out / "run.json", record)
@@ -185,20 +192,33 @@ def convert(args):
                 if not all(data[k].shape==(n,width) and np.isfinite(data[k]).all()
                            for k,width in [('root_pos',3),('root_rot',4),('dof_pos',JOINT_COUNT)]):
                     raise ValueError('Fast output contains invalid motion arrays')
-        from .acceptance import evaluate
+        from .acceptance import evaluate, training_eligible
         from .resource_events import phase
         result = meta.pop('_unified_quality',None)
         if result is None:result = evaluate(pkl, meta, solve, args.mode)
         remaining_repair_s = meta.pop('_remaining_repair_s', 0.)
+        contact_timing_proposals = meta.pop('_contact_timing_proposals',[])
         if getattr(args,'allow_local_slowdown',False):
             from .retiming import final_candidate
+            from .contact_timing import finish as finish_contact_timing
             context = meta.pop('_retiming_ik_context', None)
-            meta,result = final_candidate(pkl,meta,result,solve,args.mode,context=context,
-                                          deadline=time.monotonic()+remaining_repair_s)
+            retime_started = time.monotonic()
+            deadline = (float('inf') if getattr(args,'profile',None) == 'refine'
+                        else retime_started+remaining_repair_s)
+            budget = getattr(args, 'repair_budget', None)
+            meta,result,contact_retimed = finish_contact_timing(
+                pkl,meta,result,solve,args.mode,context,contact_timing_proposals,deadline,repair_budget=budget)
+            if not contact_retimed:
+                meta,result = final_candidate(pkl,meta,result,solve,args.mode,context=context,
+                                              deadline=deadline,repair_budget=budget)
+            retime_elapsed = time.monotonic()-retime_started
+            meta['stage_times_s']['final_retiming'] = retime_elapsed
+            atomic_json(pkl.with_suffix('.json'),meta)
             repair_path = out/(meta.get('unified_repair') or {}).get('report_path','repair.json')
             if repair_path.is_file():
                 repair = json.loads(repair_path.read_text())
                 repair['final_retiming'] = (meta.get('retiming') or {}).get('final_adaptation')
+                repair['final_retiming_elapsed_s'] = retime_elapsed
                 if (repair['final_retiming'] or {}).get('decision') == 'pending_budget':
                     repair.update(status='pending_budget', shared_budget_exhausted=True)
                 atomic_json(repair_path,repair)
@@ -214,11 +234,11 @@ def convert(args):
             result.update(status='review', audit_status=result['status'], frames=meta['output_frames'],
                           source_review=meta.get('source_review'))
         flags = result["flags"]
-        training = not flags and not preview_only
+        training = not preview_only and training_eligible(result['status'], flags)
         atomic_json(out / "quality.json", result)
         phase('export')
         if training:
-            export_training(pkl, out / "training.npz", ident)
+            export_training(pkl, out / "training.npz", ident, status=result['status'], flags=flags)
         from .pipeline_explain import write_stage_report
         write_stage_report(out, meta, result, ident, dict(status='complete', mode=args.mode, fps=50.,
             pipeline='unified' if getattr(args,'unified_repair',False) else 'reference',
@@ -283,7 +303,7 @@ def batch(args):
     started=time.perf_counter();records=[]
     for row in cases:
         record=dict(case=row['id'],status='budget_not_run')
-        if time.perf_counter()-started < args.budget:
+        if args.budget is None or time.perf_counter()-started < args.budget:
             case=argparse.Namespace(input=manifest_path.parent/row['input'],output=out/row['id'],
                 source=row['source'],mode=args.mode,iterations=args.iterations,
                 ground_running=row.get('ground_running', False),
@@ -307,7 +327,7 @@ def batch(args):
 def main():
     parser = argparse.ArgumentParser(description="Walker C1 retargeting: complete fast conversion or window-based refine")
     refine_flow_help = (f'Default {DEFAULT_REFINE_FLOW} in refine mode. '
-                        'A is the 0.8.4 specialist-order baseline. '
+                        'A combines the specialist queue with residual jitter repair. '
                         'B tests the 1.0.4 cascade and C tests support-phase windows.')
     sub = parser.add_subparsers(dest="command", required=True)
     conv = sub.add_parser("convert")
@@ -326,11 +346,10 @@ def main():
     conv.add_argument('--scene',type=Path,help='Refine only: measured scene boxes in robot export coordinates')
     conv.add_argument('--allow-local-slowdown',action=argparse.BooleanOptionalAction,default=None,
                       help='Refine defaults to local frame insertion for motor-speed violations; disable to preserve timing')
-    conv.add_argument('--repair-budget',type=_repair_budget_arg,metavar='SECONDS|unlimited',
-                      help='Shared repair seconds or unlimited (default: 0.5 × whole input frames at 50 Hz)')
+    add_repair_budget_option(conv)
     conv.add_argument('--refine-flow', choices=REFINE_FLOWS,
                       help=refine_flow_help)
-    conv.add_argument('--budget',type=float,default=86400.,help='Total seconds including preparation, IK, repair and final audit')
+    conv.add_argument('--budget',type=float,help='Total seconds including preparation, IK, repair and final audit (refine default: unlimited)')
     conv.add_argument("--iterations", type=int, default=8)
     conv.add_argument("--initial-iterations", type=int, default=100)
     conv.add_argument("--max-frames", type=int)
@@ -351,11 +370,10 @@ def main():
     batching.add_argument('--initial-iterations',type=int,default=100)
     batching.add_argument('--allow-local-slowdown',action=argparse.BooleanOptionalAction,default=None,
                           help='Refine defaults to local frame insertion for motor-speed violations')
-    batching.add_argument('--repair-budget',type=_repair_budget_arg,metavar='SECONDS|unlimited',
-                          help='Shared repair seconds per motion or unlimited (default: 0.5 × whole input frames at 50 Hz)')
+    add_repair_budget_option(batching)
     batching.add_argument('--refine-flow', choices=REFINE_FLOWS,
                           help=refine_flow_help)
-    batching.add_argument('--budget',type=float,default=1800.,help='Total seconds; stop owned workers when exhausted in any batch mode')
+    batching.add_argument('--budget',type=float,help='Total batch seconds; stop owned workers when exhausted (refine default: unlimited)')
     batching.add_argument('--workers',default='auto',help='Maximum worker slots; memory admission may use fewer')
     batching.add_argument('--resource-mode',choices=['dynamic','manual'],default='dynamic',help='Dynamic host-load admission by default; manual retains fixed resource settings')
     batching.add_argument('--memory-target-percent',type=float,default=90.,help='Dynamic mode host used-memory ceiling, including other programs and the system')
@@ -395,6 +413,8 @@ def main():
     preview.add_argument("--fps", type=int, default=25)
     args = parser.parse_args()
     if args.command in ('convert','batch'):
+        if args.mode == 'fast' and args.budget is None:
+            args.budget = 86400. if args.command == 'convert' else 1800.
         if args.refine_flow is not None and args.mode != 'refine':
             parser.error('--refine-flow requires --mode refine')
         args.refine_flow = args.refine_flow or DEFAULT_REFINE_FLOW
@@ -445,7 +465,8 @@ def main():
             parser.error('--grounding applies only to SMPL-X input')
         if min(args.iterations, args.initial_iterations) < 1 or (args.max_frames is not None and args.max_frames < 3):
             parser.error("Iteration counts must be positive; max-frames must be >= 3")
-        if not math.isfinite(args.budget) or args.budget<=0:parser.error('Budget must be finite and positive')
+        if args.budget is not None and (not math.isfinite(args.budget) or args.budget<=0):
+            parser.error('Budget must be finite and positive')
         from .input_errors import MotionInputError
         try:
             if args.mode=='auto':record=single_auto(args)
@@ -464,7 +485,7 @@ def main():
             parser.error('Resource wait must be finite and nonnegative')
         if args.completion_worker_gib is not None and (not math.isfinite(args.completion_worker_gib) or args.completion_worker_gib<=0):
             parser.error('Completion worker budget must be finite and positive')
-        if any(not math.isfinite(v) or v<=0 for v in values):
+        if any(not math.isfinite(v) or v<=0 for v in values if v is not None):
             parser.error('Batch iteration counts and budgets must be finite and positive')
         if args.worker_resident_gib>args.worker_peak_gib:parser.error('Resident memory cannot exceed cold-worker peak')
         if not 50<=args.memory_target_percent<=95:parser.error('Memory target percent must be between 50 and 95')

@@ -11,7 +11,7 @@ C1_frax explain outputs/bvh_refine/frax
 | `quality.json` 状态 | 文件和用途 | 接下来的操作 |
 |---|---|---|
 | `accepted` | `refine` 导出 `motion.npz` 和 `training.npz`。 | 用前者回放，用后者接入训练数据流程。 |
-| `accepted_with_notes` | 保留可回放轨迹，终验仍有姿态相似度备注。 | 查看 `pose_notes`，对照源姿态及相关帧。 |
+| `accepted_with_notes` | `refine` 同样导出回放和训练文件，终验只带姿态相似度备注。 | 用 `training.npz` 接入训练数据流程，可按 `pose_notes` 追溯或筛选。 |
 | `review` | 预览轨迹，可能残留自碰撞、穿地、支撑或时序问题。 | 使用 `motion.npz` 回放，按 `flags` 对照问题帧。 |
 
 `run.json` 的 `status=complete` 表示转换进程已完成。能否用于训练以验收状态和实际导出的 `training_npz` 为准。普通轨迹和训练文件的字段见 [输出说明](INPUTS.md#输出)。

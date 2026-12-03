@@ -1,5 +1,6 @@
 """Export quality gates with explicit target provenance; lossless training export."""
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from .robot_profile import MODEL_XML, PELVIS_BODY
 import time
 from .v8.audit import audit
@@ -7,6 +8,7 @@ from .quality_v8 import quality
 from .v8.support_acceptance import SUPPORT_ACCEPTANCE_M
 
 ACCEPTED_WITH_NOTES = 'accepted_with_notes'
+TRAINABLE_STATUSES = frozenset(('accepted', ACCEPTED_WITH_NOTES))
 POSE_NOTES = frozenset((
     'sustained_arm_pose_mismatch', 'source_torso_up_mismatch',
     'source_torso_orientation_mismatch',
@@ -24,6 +26,11 @@ def disposition(flags):
     return ACCEPTED_WITH_NOTES if flags <= POSE_NOTES else 'review'
 
 
+def training_eligible(status, flags):
+    return (isinstance(status, str) and status in TRAINABLE_STATUSES and isinstance(flags, (list, tuple))
+            and all(isinstance(flag, str) for flag in flags) and disposition(flags) == status)
+
+
 def preview_outcome(record):
     for attempt in reversed(record['attempts']):
         if attempt.get('status')=='complete' and attempt.get('quality')==ACCEPTED_WITH_NOTES:
@@ -32,21 +39,37 @@ def preview_outcome(record):
     return 'review' if any(a.get('quality')=='review' for a in record['attempts']) else 'failed'
 
 
-def export_training(path, output, ident):
+def export_training(path, output, ident, *, status='accepted', flags=()):
     import pickle
     import numpy as np
-    data = pickle.loads(Path(path).read_bytes())
+    if not training_eligible(status, flags):
+        raise ValueError('Quality does not qualify for training export')
+    path, output = Path(path), Path(output)
+    if output.suffix != '.npz':
+        output = output.with_name(output.name + '.npz')
+    model_sha256 = ident['assets'][MODEL_XML]
+    if path.suffix == '.npz':
+        with np.load(path, allow_pickle=False) as motion:
+            if str(motion['model_sha256']) != model_sha256 or str(motion['quat_order']) != 'xyzw':
+                raise ValueError('Saved motion model or quaternion order differs from the training source')
+            data = dict(motion)
+    else:
+        data = pickle.loads(path.read_bytes())
     arrays = dict(joint_pos=data["dof_pos"], joint_names=np.asarray(data["joint_names"]),
                   body_names=np.array([PELVIS_BODY]), body_pos_w=data["root_pos"][:, None],
                   body_quat_w=data["root_rot"][:, None, [3, 0, 1, 2]], fps=np.array(50.), quat_order=np.array("wxyz"),
-                  model_sha256=np.array(ident["assets"][MODEL_XML]), converter=np.array("C1_frax"),
-                  converter_fingerprint=np.array(ident["fingerprint"]), storage_format=np.array("root_joint_lossless_v1"))
+                  model_sha256=np.array(model_sha256), converter=np.array("C1_frax"),
+                  converter_fingerprint=np.array(ident["fingerprint"]), storage_format=np.array("root_joint_lossless_v1"),
+                  quality_status=np.array(status), pose_notes=np.asarray(sorted(set(flags)), dtype=str))
     for name in ('source_time_s','source_frame_float','source_fps'):
         if name in data:arrays[name]=np.asarray(data[name])
-    np.savez_compressed(output, **arrays)
-    with np.load(output, allow_pickle=False) as loaded:
-        if not all(np.array_equal(loaded[k], v) for k, v in arrays.items()):
-            raise ValueError("Training export round trip failed")
+    with TemporaryDirectory(dir=output.parent) as staging:
+        temporary = Path(staging) / 'training.npz'
+        np.savez_compressed(temporary, **arrays)
+        with np.load(temporary, allow_pickle=False) as loaded:
+            if not all(np.array_equal(loaded[k], v) for k, v in arrays.items()):
+                raise ValueError("Training export round trip failed")
+        temporary.replace(output)
 
 
 def evaluate(pkl, meta, solve, mode, cache=None, changed=None):
@@ -61,6 +84,9 @@ def evaluate(pkl, meta, solve, mode, cache=None, changed=None):
     payload = pickle.loads(pkl.read_bytes())
     result['continuity'] = continuity(payload['dof_pos'], 50.)
     result['continuity']['hardware_acceleration_limits_available'] = False
+    result['head_tracking'] = dict(calibration=meta.get('head_calibration'),
+                                  orientation_error_deg=check.get('head_orientation_deg'),
+                                  target_clipped_frames_by_joint=check.get('head_target_clipped_frames_by_joint'))
     result['knees'] = {name: dict(min_deg=float(np.rad2deg(payload['dof_pos'][:, j]).min()),
                                  negative_frames=int(np.sum(payload['dof_pos'][:, j] < 0.)))
                        for j, name in enumerate(payload['joint_names']) if 'knee' in name}
@@ -104,6 +130,13 @@ def evaluate(pkl, meta, solve, mode, cache=None, changed=None):
             flags.append('measured_platform_anchor_or_boundary_failed')
         if result['scene_support']['penetrating_samples']:
             flags.append('measured_scene_penetration_over_1mm')
+    inferred = check.get('inferred_platform_support')
+    if inferred is not None:
+        result['inferred_platform_support'] = inferred
+        if inferred['support_violations']:
+            flags.append('inferred_platform_anchor_over_1mm')
+        if inferred['penetrating_samples']:
+            flags.append('inferred_platform_penetration_over_1mm')
     result['root_discontinuities'] = check.get('root_discontinuities')
     if result['root_discontinuities']:
         flags.append('conversion_added_root_discontinuity')

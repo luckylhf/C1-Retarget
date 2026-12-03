@@ -1,5 +1,5 @@
 <?xml version='1.0' encoding='utf-8'?>
-<mujoco model="walker_c1_with_hands">
+<mujoco model="walker_c1_with_dummyhands">
   <compiler angle="radian" autolimits="true" meshdir=".." inertiafromgeom="false" fusestatic="false" balanceinertia="false" />
   <option timestep="0.002" gravity="0 0 -9.81" integrator="implicitfast" />
   <default>
@@ -24,7 +24,6 @@
     <mesh name="visual_10" file="meshes/body/L_ankle_pitch_link.STL" scale="1 1 1" />
     <mesh name="collision_11" file="mujoco/meshes_collision/body/L_ankle_pitch_link.STL" scale="1 1 1" />
     <mesh name="visual_12" file="meshes/body/L_ankle_roll_link.STL" scale="1 1 1" />
-    <mesh name="collision_13" file="mujoco/meshes_collision/body/L_ankle_roll_link.STL" scale="1 1 1" />
     <mesh name="visual_14" file="meshes/body/R_hip_pitch_link.STL" scale="1 1 1" />
     <mesh name="collision_15" file="mujoco/meshes_collision/body/R_hip_pitch_link.STL" scale="1 1 1" />
     <mesh name="visual_16" file="meshes/body/R_hip_roll_link.STL" scale="1 1 1" />
@@ -36,7 +35,6 @@
     <mesh name="visual_22" file="meshes/body/R_ankle_pitch_link.STL" scale="1 1 1" />
     <mesh name="collision_23" file="mujoco/meshes_collision/body/R_ankle_pitch_link.STL" scale="1 1 1" />
     <mesh name="visual_24" file="meshes/body/R_ankle_roll_link.STL" scale="1 1 1" />
-    <mesh name="collision_25" file="mujoco/meshes_collision/body/R_ankle_roll_link.STL" scale="1 1 1" />
     <mesh name="visual_26" file="meshes/body/waist_yaw_link.STL" scale="1 1 1" />
     <mesh name="collision_27" file="mujoco/meshes_collision/body/waist_yaw_link.STL" scale="1 1 1" />
     <mesh name="visual_28" file="meshes/body/waist_pitch_link.STL" scale="1 1 1" />
@@ -57,87 +55,35 @@
     <mesh name="collision_43" file="mujoco/meshes_collision/body/L_wrist_pitch_link.STL" scale="1 1 1" />
     <mesh name="visual_44" file="meshes/visual/L_wrist_roll_no_flange.STL" scale="1 1 1" />
     <mesh name="collision_45" file="mujoco/meshes_collision/body/L_wrist_roll_link.STL" scale="1 1 1" />
-    <mesh name="visual_46" file="meshes/left_hand/L_hand_base_link.STL" scale="1 1 1" />
-    <mesh name="collision_47" file="mujoco/meshes_collision/left_hand/L_hand_base_link.STL" scale="1 1 1" />
-    <mesh name="visual_48" file="meshes/left_hand/L_palm_link.STL" scale="1 1 1" />
-    <mesh name="collision_49" file="mujoco/meshes_collision/left_hand/L_palm_link.STL" scale="1 1 1" />
-    <mesh name="visual_50" file="meshes/left_hand/L_thumb_cmp_link.STL" scale="1 1 1" />
-    <mesh name="collision_51" file="mujoco/meshes_collision/left_hand/L_thumb_cmp_link.STL" scale="1 1 1" />
-    <mesh name="visual_52" file="meshes/left_hand/L_thumb_mpp_link.STL" scale="1 1 1" />
-    <mesh name="collision_53" file="mujoco/meshes_collision/left_hand/L_thumb_mpp_link.STL" scale="1 1 1" />
-    <mesh name="visual_54" file="meshes/left_hand/L_thumb_ip_link.STL" scale="1 1 1" />
-    <mesh name="collision_55" file="mujoco/meshes_collision/left_hand/L_thumb_ip_link.STL" scale="1 1 1" />
-    <mesh name="visual_56" file="meshes/left_hand/L_index_mpp_link.STL" scale="1 1 1" />
-    <mesh name="collision_57" file="mujoco/meshes_collision/left_hand/L_index_mpp_link.STL" scale="1 1 1" />
-    <mesh name="visual_58" file="meshes/left_hand/L_index_ip_link.STL" scale="1 1 1" />
-    <mesh name="collision_59" file="mujoco/meshes_collision/left_hand/L_index_ip_link.STL" scale="1 1 1" />
-    <mesh name="visual_60" file="meshes/left_hand/L_middle_mpp_link.STL" scale="1 1 1" />
-    <mesh name="collision_61" file="mujoco/meshes_collision/left_hand/L_middle_mpp_link.STL" scale="1 1 1" />
-    <mesh name="visual_62" file="meshes/left_hand/L_middle_ip_link.STL" scale="1 1 1" />
-    <mesh name="collision_63" file="mujoco/meshes_collision/left_hand/L_middle_ip_link.STL" scale="1 1 1" />
-    <mesh name="visual_64" file="meshes/left_hand/L_ring_mpp_link.STL" scale="1 1 1" />
-    <mesh name="collision_65" file="mujoco/meshes_collision/left_hand/L_ring_mpp_link.STL" scale="1 1 1" />
-    <mesh name="visual_66" file="meshes/left_hand/L_ring_ip_link.STL" scale="1 1 1" />
-    <mesh name="collision_67" file="mujoco/meshes_collision/left_hand/L_ring_ip_link.STL" scale="1 1 1" />
-    <mesh name="visual_68" file="meshes/left_hand/L_little_mpp_link.STL" scale="1 1 1" />
-    <mesh name="collision_69" file="mujoco/meshes_collision/left_hand/L_little_mpp_link.STL" scale="1 1 1" />
-    <mesh name="visual_70" file="meshes/left_hand/L_little_ip_link.STL" scale="1 1 1" />
-    <mesh name="collision_71" file="mujoco/meshes_collision/left_hand/L_little_ip_link.STL" scale="1 1 1" />
-    <mesh name="visual_72" file="meshes/body/R_shoulder_pitch_link.STL" scale="1 1 1" />
-    <mesh name="collision_73" file="mujoco/meshes_collision/body/R_shoulder_pitch_link.STL" scale="1 1 1" />
-    <mesh name="visual_74" file="meshes/body/R_shoulder_roll_link.STL" scale="1 1 1" />
-    <mesh name="collision_75" file="mujoco/meshes_collision/body/R_shoulder_roll_link.STL" scale="1 1 1" />
-    <mesh name="visual_76" file="meshes/body/R_shoulder_yaw_link.STL" scale="1 1 1" />
-    <mesh name="collision_77" file="mujoco/meshes_collision/body/R_shoulder_yaw_link.STL" scale="1 1 1" />
-    <mesh name="visual_78" file="meshes/body/R_elbow_pitch_link.STL" scale="1 1 1" />
-    <mesh name="collision_79" file="mujoco/meshes_collision/body/R_elbow_pitch_link.STL" scale="1 1 1" />
-    <mesh name="visual_80" file="meshes/body/R_elbow_yaw_link.STL" scale="1 1 1" />
-    <mesh name="collision_81" file="mujoco/meshes_collision/body/R_elbow_yaw_link.STL" scale="1 1 1" />
-    <mesh name="visual_82" file="meshes/body/R_wrist_pitch_link.STL" scale="1 1 1" />
-    <mesh name="collision_83" file="mujoco/meshes_collision/body/R_wrist_pitch_link.STL" scale="1 1 1" />
-    <mesh name="visual_84" file="meshes/visual/R_wrist_roll_no_flange.STL" scale="1 1 1" />
-    <mesh name="collision_85" file="mujoco/meshes_collision/body/R_wrist_roll_link.STL" scale="1 1 1" />
-    <mesh name="visual_86" file="meshes/right_hand/R_hand_base_link.STL" scale="1 1 1" />
-    <mesh name="collision_87" file="mujoco/meshes_collision/right_hand/R_hand_base_link.STL" scale="1 1 1" />
-    <mesh name="visual_88" file="meshes/right_hand/R_palm_Link.STL" scale="1 1 1" />
-    <mesh name="collision_89" file="mujoco/meshes_collision/right_hand/R_palm_Link.STL" scale="1 1 1" />
-    <mesh name="visual_90" file="meshes/right_hand/R_thumb_cmp_link.STL" scale="1 1 1" />
-    <mesh name="collision_91" file="mujoco/meshes_collision/right_hand/R_thumb_cmp_link.STL" scale="1 1 1" />
-    <mesh name="visual_92" file="meshes/right_hand/R_thumb_mpp_link.STL" scale="1 1 1" />
-    <mesh name="collision_93" file="mujoco/meshes_collision/right_hand/R_thumb_mpp_link.STL" scale="1 1 1" />
-    <mesh name="visual_94" file="meshes/right_hand/R_thumb_ip_link.STL" scale="1 1 1" />
-    <mesh name="collision_95" file="mujoco/meshes_collision/right_hand/R_thumb_ip_link.STL" scale="1 1 1" />
-    <mesh name="visual_96" file="meshes/right_hand/R_index_mpp_link.STL" scale="1 1 1" />
-    <mesh name="collision_97" file="mujoco/meshes_collision/right_hand/R_index_mpp_link.STL" scale="1 1 1" />
-    <mesh name="visual_98" file="meshes/right_hand/R_index_ip_link.STL" scale="1 1 1" />
-    <mesh name="collision_99" file="mujoco/meshes_collision/right_hand/R_index_ip_link.STL" scale="1 1 1" />
-    <mesh name="visual_100" file="meshes/right_hand/R_middle_mpp_link.STL" scale="1 1 1" />
-    <mesh name="collision_101" file="mujoco/meshes_collision/right_hand/R_middle_mpp_link.STL" scale="1 1 1" />
-    <mesh name="visual_102" file="meshes/right_hand/R_middle_ip_link.STL" scale="1 1 1" />
-    <mesh name="collision_103" file="mujoco/meshes_collision/right_hand/R_middle_ip_link.STL" scale="1 1 1" />
-    <mesh name="visual_104" file="meshes/right_hand/R_ring_mpp_Link.STL" scale="1 1 1" />
-    <mesh name="collision_105" file="mujoco/meshes_collision/right_hand/R_ring_mpp_Link.STL" scale="1 1 1" />
-    <mesh name="visual_106" file="meshes/right_hand/R_ring_ip_link.STL" scale="1 1 1" />
-    <mesh name="collision_107" file="mujoco/meshes_collision/right_hand/R_ring_ip_link.STL" scale="1 1 1" />
-    <mesh name="visual_108" file="meshes/right_hand/R_little_mpp_link.STL" scale="1 1 1" />
-    <mesh name="collision_109" file="mujoco/meshes_collision/right_hand/R_little_mpp_link.STL" scale="1 1 1" />
-    <mesh name="visual_110" file="meshes/right_hand/R_little_ip_link.STL" scale="1 1 1" />
-    <mesh name="collision_111" file="mujoco/meshes_collision/right_hand/R_little_ip_link.STL" scale="1 1 1" />
-    <mesh name="visual_112" file="meshes/body/head_yaw_link.STL" scale="1 1 1" />
-    <mesh name="collision_113" file="mujoco/meshes_collision/body/head_yaw_link.STL" scale="1 1 1" />
-    <mesh name="visual_114" file="meshes/body/head_pitch_link.STL" scale="1 1 1" />
-    <mesh name="collision_115" file="mujoco/meshes_collision/body/head_pitch_link.STL" scale="1 1 1" />
+    <mesh name="visual_46" file="meshes/dummy_hand/L_dummy_hand_link.STL" scale="1 1 1" />
+    <mesh name="collision_47" file="mujoco/meshes_collision/dummy_hand/L_dummy_hand_link.STL" scale="1 1 1" />
+    <mesh name="visual_48" file="meshes/body/R_shoulder_pitch_link.STL" scale="1 1 1" />
+    <mesh name="collision_49" file="mujoco/meshes_collision/body/R_shoulder_pitch_link.STL" scale="1 1 1" />
+    <mesh name="visual_50" file="meshes/body/R_shoulder_roll_link.STL" scale="1 1 1" />
+    <mesh name="collision_51" file="mujoco/meshes_collision/body/R_shoulder_roll_link.STL" scale="1 1 1" />
+    <mesh name="visual_52" file="meshes/body/R_shoulder_yaw_link.STL" scale="1 1 1" />
+    <mesh name="collision_53" file="mujoco/meshes_collision/body/R_shoulder_yaw_link.STL" scale="1 1 1" />
+    <mesh name="visual_54" file="meshes/body/R_elbow_pitch_link.STL" scale="1 1 1" />
+    <mesh name="collision_55" file="mujoco/meshes_collision/body/R_elbow_pitch_link.STL" scale="1 1 1" />
+    <mesh name="visual_56" file="meshes/body/R_elbow_yaw_link.STL" scale="1 1 1" />
+    <mesh name="collision_57" file="mujoco/meshes_collision/body/R_elbow_yaw_link.STL" scale="1 1 1" />
+    <mesh name="visual_58" file="meshes/body/R_wrist_pitch_link.STL" scale="1 1 1" />
+    <mesh name="collision_59" file="mujoco/meshes_collision/body/R_wrist_pitch_link.STL" scale="1 1 1" />
+    <mesh name="visual_60" file="meshes/visual/R_wrist_roll_no_flange.STL" scale="1 1 1" />
+    <mesh name="collision_61" file="mujoco/meshes_collision/body/R_wrist_roll_link.STL" scale="1 1 1" />
+    <mesh name="visual_62" file="meshes/dummy_hand/R_dummy_hand_link.STL" scale="1 1 1" />
+    <mesh name="collision_63" file="mujoco/meshes_collision/dummy_hand/R_dummy_hand_link.STL" scale="1 1 1" />
+    <mesh name="visual_64" file="meshes/body/head_yaw_link.STL" scale="1 1 1" />
+    <mesh name="collision_65" file="mujoco/meshes_collision/body/head_yaw_link.STL" scale="1 1 1" />
+    <mesh name="visual_66" file="meshes/body/head_pitch_link.STL" scale="1 1 1" />
+    <mesh name="collision_67" file="mujoco/meshes_collision/body/head_pitch_link.STL" scale="1 1 1" />
     <texture name="c1_scene_checker" type="2d" builtin="checker" mark="cross" rgb1="0.2 0.3 0.4" rgb2="0.1 0.15 0.2" markrgb="0.8 0.8 0.8" width="512" height="512" />
     <texture name="c1_scene_sky" type="skybox" builtin="gradient" rgb1="0.38 0.51 0.63" rgb2="0.78 0.84 0.88" width="512" height="512" />
     <material name="c1_scene_floor" texture="c1_scene_checker" texuniform="true" texrepeat="1 1" rgba="1 1 1 1" specular="0.5" shininess="0.5" reflectance="0" />
-    <mesh name="visual_116" file="meshes/dummy_hand/L_dummy_hand_link.STL" scale="1 1 1" />
-    <mesh name="collision_117" file="meshes/dummy_hand/L_dummy_hand_link.STL" scale="1 1 1" />
-    <mesh name="visual_118" file="meshes/dummy_hand/R_dummy_hand_link.STL" scale="1 1 1" />
-    <mesh name="collision_119" file="meshes/dummy_hand/R_dummy_hand_link.STL" scale="1 1 1" />
   </asset>
   <worldbody>
     <geom name="floor" type="plane" size="0 0 0.1" rgba="1 1 1 1" friction="0.8 0.005 0.0001" material="c1_scene_floor" />
-    <body name="base_link" pos="0 0 0.9201846809352716" quat="1 0 0 0">
+    <body name="base_link" pos="0 0 0.9192512752711351" quat="1 0 0 0">
       <freejoint name="floating_base" />
       <inertial pos="-0.00060742 0 -0.00390464" mass="5.32923152" fullinertia="0.02561815 0.01751097 0.02397466 3.016e-05 -1.012e-05 -2.5e-07" />
       <geom name="base_link_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" mesh="visual_0" rgba="1 1 1 1" />
@@ -171,13 +117,13 @@
                   <joint name="L_ankle_roll_joint" type="hinge" axis="1 0 0" range="-0.401 0.401" damping="0" armature="0" />
                   <inertial pos="0.03406324 2.02e-06 -0.020996" mass="0.82687057" fullinertia="0.0009915799999999999 0.00442435 0.00489724 -1.9e-07 0.0002988 -2e-08" />
                   <geom name="L_ankle_roll_link_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" mesh="visual_12" rgba="0.2 0.2 0.2 1" />
-                  <geom name="L_ankle_roll_link_collision_0" pos="0.085 -0.03 -0.046" quat="0.707105 0 0.707108 0" type="cylinder" size="0.012 0.03" class="collision" />
-                  <geom name="L_ankle_roll_link_collision_1" pos="0.085 0.03 -0.046" quat="0.707105 0 0.707108 0" type="cylinder" size="0.012 0.03" class="collision" />
-                  <geom name="L_ankle_roll_link_collision_2" pos="0.045 -0.02 -0.046" quat="0.707105 0 -0.707108 0" type="cylinder" size="0.01 0.1" class="collision" />
-                  <geom name="L_ankle_roll_link_collision_3" pos="0.045 0.02 -0.046" quat="0.707105 0 -0.707108 0" type="cylinder" size="0.01 0.1" class="collision" />
-                  <geom name="L_ankle_roll_link_collision_4" pos="0.045 -0.01 -0.046" quat="0.707105 0 -0.707108 0" type="cylinder" size="0.012 0.11" class="collision" />
-                  <geom name="L_ankle_roll_link_collision_5" pos="0.045 0 -0.046" quat="0.707105 0 -0.707108 0" type="cylinder" size="0.012 0.12" class="collision" />
-                  <geom name="L_ankle_roll_link_collision_6" pos="0.045 0.01 -0.046" quat="0.707105 0 -0.707108 0" type="cylinder" size="0.012 0.11" class="collision" />
+                  <geom name="L_ankle_roll_link_collision_0" class="collision" pos="0.0955 -0.041 -0.039" quat="0.7071067811865474 0 0.7071067811865477 0" type="capsule" size="0.0115 0.029" />
+                  <geom name="L_ankle_roll_link_collision_1" class="collision" pos="0.09575 0.041 -0.039" quat="0.7071067811865474 0 0.7071067811865477 0" type="capsule" size="0.0115 0.02875" />
+                  <geom name="L_ankle_roll_link_collision_2" class="collision" pos="0.0425 -0.036 -0.039" quat="0.7071067811865474 0 0.7071067811865477 0" type="capsule" size="0.0115 0.1" />
+                  <geom name="L_ankle_roll_link_collision_3" class="collision" pos="0.04275 0.036 -0.039" quat="0.7071067811865474 0 0.7071067811865477 0" type="capsule" size="0.0115 0.09925" />
+                  <geom name="L_ankle_roll_link_collision_4" class="collision" pos="0.047 -0.021 -0.039" quat="0.7071067811865474 0 0.7071067811865477 0" type="capsule" size="0.0115 0.114" />
+                  <geom name="L_ankle_roll_link_collision_5" class="collision" pos="0.049 0 -0.039" quat="0.7071067811865474 0 0.7071067811865477 0" type="capsule" size="0.0115 0.118" />
+                  <geom name="L_ankle_roll_link_collision_6" class="collision" pos="0.0475 0.021 -0.039" quat="0.7071067811865474 0 0.7071067811865477 0" type="capsule" size="0.0115 0.114" />
                   <body name="L_foot_ft_link" pos="0 0 0" quat="1 0 0 0">
                     <inertial pos="0 0 0" mass="5e-05" fullinertia="5e-11 5e-11 1e-10 0 0 0" />
                     <geom name="L_foot_ft_link_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" type="cylinder" size="0.01 0.005" rgba="1 1 1 1" />
@@ -217,13 +163,13 @@
                   <joint name="R_ankle_roll_joint" type="hinge" axis="1 0 0" range="-0.401 0.401" damping="0" armature="0" />
                   <inertial pos="0.03406324 2.02e-06 -0.020996" mass="0.82687057" fullinertia="0.0009915799999999999 0.00442435 0.00489724 -1.9e-07 0.0002988 -2e-08" />
                   <geom name="R_ankle_roll_link_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" mesh="visual_24" rgba="0.2 0.2 0.2 1" />
-                  <geom name="R_ankle_roll_link_collision_0" pos="0.085 -0.03 -0.046" quat="0.707105 0 0.707108 0" type="cylinder" size="0.012 0.03" class="collision" />
-                  <geom name="R_ankle_roll_link_collision_1" pos="0.085 0.03 -0.046" quat="0.707105 0 0.707108 0" type="cylinder" size="0.012 0.03" class="collision" />
-                  <geom name="R_ankle_roll_link_collision_2" pos="0.045 -0.02 -0.046" quat="0.707105 0 -0.707108 0" type="cylinder" size="0.01 0.1" class="collision" />
-                  <geom name="R_ankle_roll_link_collision_3" pos="0.045 0.02 -0.046" quat="0.707105 0 -0.707108 0" type="cylinder" size="0.01 0.1" class="collision" />
-                  <geom name="R_ankle_roll_link_collision_4" pos="0.045 -0.01 -0.046" quat="0.707105 0 -0.707108 0" type="cylinder" size="0.012 0.11" class="collision" />
-                  <geom name="R_ankle_roll_link_collision_5" pos="0.045 0 -0.046" quat="0.707105 0 -0.707108 0" type="cylinder" size="0.012 0.12" class="collision" />
-                  <geom name="R_ankle_roll_link_collision_6" pos="0.045 0.01 -0.046" quat="0.707105 0 -0.707108 0" type="cylinder" size="0.012 0.11" class="collision" />
+                  <geom name="R_ankle_roll_link_collision_0" class="collision" pos="0.0955 -0.041 -0.039" quat="0.7071067811865474 0 0.7071067811865477 0" type="capsule" size="0.0115 0.029" />
+                  <geom name="R_ankle_roll_link_collision_1" class="collision" pos="0.09575 0.041 -0.039" quat="0.7071067811865474 0 0.7071067811865477 0" type="capsule" size="0.0115 0.02875" />
+                  <geom name="R_ankle_roll_link_collision_2" class="collision" pos="0.0425 -0.036 -0.039" quat="0.7071067811865474 0 0.7071067811865477 0" type="capsule" size="0.0115 0.1" />
+                  <geom name="R_ankle_roll_link_collision_3" class="collision" pos="0.04275 0.036 -0.039" quat="0.7071067811865474 0 0.7071067811865477 0" type="capsule" size="0.0115 0.09925" />
+                  <geom name="R_ankle_roll_link_collision_4" class="collision" pos="0.047 -0.021 -0.039" quat="0.7071067811865474 0 0.7071067811865477 0" type="capsule" size="0.0115 0.114" />
+                  <geom name="R_ankle_roll_link_collision_5" class="collision" pos="0.049 0 -0.039" quat="0.7071067811865474 0 0.7071067811865477 0" type="capsule" size="0.0115 0.118" />
+                  <geom name="R_ankle_roll_link_collision_6" class="collision" pos="0.0475 0.021 -0.039" quat="0.7071067811865474 0 0.7071067811865477 0" type="capsule" size="0.0115 0.114" />
                   <body name="R_foot_ft_link" pos="0 0 0" quat="1 0 0 0">
                     <inertial pos="0 0 0" mass="5e-05" fullinertia="5e-11 5e-11 1e-10 0 0 0" />
                     <geom name="R_foot_ft_link_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" type="cylinder" size="0.01 0.005" rgba="1 1 1 1" />
@@ -289,9 +235,9 @@
                               <geom name="L_wrist_roll_link_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" mesh="visual_44" rgba="1 1 1 1" />
                               <geom name="L_wrist_roll_link_collision_0" class="collision" pos="0 0 0" quat="1 0 0 0" mesh="collision_45" />
                               <body name="L_dummy_hand_link" pos="0 0 -0.0485" quat="-4.329780281177466e-17 -0.7071067811865474 0.7071067811865477 4.329780281177466e-17">
-                                  <inertial pos="0.002699 -0.005838 0.056368" mass="0.067" fullinertia="1.262975e-04 1.076168e-04 4.599775e-05 3.026201e-06 4.053253e-07 3.369325e-06" />
-                                  <geom name="L_dummy_hand_link_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" mesh="visual_116" rgba="0.2 0.2 0.2 1" />
-                                  <geom name="L_dummy_hand_link_collision_0" class="collision" pos="0 0 0" quat="1 0 0 0" mesh="collision_117" />
+                                <inertial pos="0.002699 -0.005838 0.056368" mass="0.067" fullinertia="0.0001262975 0.0001076168 4.599775e-05 3.026201e-06 4.053253e-07 3.369325e-06" />
+                                <geom name="L_dummy_hand_link_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" mesh="visual_46" rgba="0.2 0.2 0.2 1" />
+                                <geom name="L_dummy_hand_link_collision_0" class="collision" pos="0 0 0" quat="1 0 0 0" mesh="collision_47" />
                               </body>
                             </body>
                           </body>
@@ -306,42 +252,42 @@
                 <body name="R_shoulder_pitch_link" pos="0 0 0" quat="1 0 0 0">
                   <joint name="R_shoulder_pitch_joint" type="hinge" axis="0 1 0" range="-3.089 2.565" damping="0" armature="0" />
                   <inertial pos="0.00384148 -0.046973 7.92e-06" mass="0.79994046" fullinertia="0.00053607 0.00048679 0.00056359 6.43e-06 -2.4e-07 -5.14e-06" />
-                  <geom name="R_shoulder_pitch_link_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" mesh="visual_72" rgba="0.2 0.2 0.2 1" />
-                  <geom name="R_shoulder_pitch_link_collision_0" class="collision" pos="0 0 0" quat="1 0 0 0" mesh="collision_73" />
+                  <geom name="R_shoulder_pitch_link_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" mesh="visual_48" rgba="0.2 0.2 0.2 1" />
+                  <geom name="R_shoulder_pitch_link_collision_0" class="collision" pos="0 0 0" quat="1 0 0 0" mesh="collision_49" />
                   <body name="R_shoulder_roll_link" pos="0 -0.0499 0" quat="1 0 0 0">
                     <joint name="R_shoulder_roll_joint" type="hinge" axis="1 0 0" range="-1.884 0.139" damping="0" armature="0" />
                     <inertial pos="0.00374986 -0.0009002599999999999 -0.08145595" mass="0.95418329" fullinertia="0.00164607 0.00173406 0.00083829 -7.42e-06 -0.00024807 6.443e-05" />
-                    <geom name="R_shoulder_roll_link_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" mesh="visual_74" rgba="1 1 1 1" />
-                    <geom name="R_shoulder_roll_link_collision_0" class="collision" pos="0 0 0" quat="1 0 0 0" mesh="collision_75" />
+                    <geom name="R_shoulder_roll_link_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" mesh="visual_50" rgba="1 1 1 1" />
+                    <geom name="R_shoulder_roll_link_collision_0" class="collision" pos="0 0 0" quat="1 0 0 0" mesh="collision_51" />
                     <body name="R_shoulder_yaw_link" pos="0 0 -0.126750000099661" quat="1 0 0 0">
                       <joint name="R_shoulder_yaw_joint" type="hinge" axis="0 0 1" range="-2.844 2.844" damping="0" armature="0" />
                       <inertial pos="-0.00111484 -0.00508263 -0.07767727000000001" mass="0.95271279" fullinertia="0.00135945 0.00137161 0.00063937 2.71e-06 2.018e-05 -6.206e-05" />
-                      <geom name="R_shoulder_yaw_link_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" mesh="visual_76" rgba="1 1 1 1" />
-                      <geom name="R_shoulder_yaw_link_collision_0" class="collision" pos="0 0 0" quat="1 0 0 0" mesh="collision_77" />
+                      <geom name="R_shoulder_yaw_link_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" mesh="visual_52" rgba="1 1 1 1" />
+                      <geom name="R_shoulder_yaw_link_collision_0" class="collision" pos="0 0 0" quat="1 0 0 0" mesh="collision_53" />
                       <body name="R_elbow_pitch_link" pos="0 0 -0.09324999818491959" quat="1 0 0 0">
                         <joint name="R_elbow_pitch_joint" type="hinge" axis="0 1 0" range="-2.2689 0.104" damping="0" armature="0" />
                         <inertial pos="-0.00109585 -0.00301164 -0.08162983" mass="0.91030288" fullinertia="0.00150011 0.00142992 0.00073744 -7.5e-07 6.414000000000001e-05 0.00019571" />
-                        <geom name="R_elbow_pitch_link_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" mesh="visual_78" rgba="1 1 1 1" />
-                        <geom name="R_elbow_pitch_link_collision_0" class="collision" pos="0 0 0" quat="1 0 0 0" mesh="collision_79" />
+                        <geom name="R_elbow_pitch_link_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" mesh="visual_54" rgba="1 1 1 1" />
+                        <geom name="R_elbow_pitch_link_collision_0" class="collision" pos="0 0 0" quat="1 0 0 0" mesh="collision_55" />
                         <body name="R_elbow_yaw_link" pos="0 0 -0.124250001797163" quat="1 0 0 0">
                           <joint name="R_elbow_yaw_joint" type="hinge" axis="0 0 1" range="-2.844 2.844" damping="0" armature="0" />
                           <inertial pos="0.00042308 0.00819376 -0.0202823" mass="0.09164928999999999" fullinertia="8.046999999999999e-05 6.685999999999999e-05 7.851000000000001e-05 1.4e-07 6.799999999999999e-07 1.222e-05" />
-                          <geom name="R_elbow_yaw_link_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" mesh="visual_80" rgba="1 1 1 1" />
-                          <geom name="R_elbow_yaw_link_collision_0" class="collision" pos="0 0 0" quat="1 0 0 0" mesh="collision_81" />
+                          <geom name="R_elbow_yaw_link_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" mesh="visual_56" rgba="1 1 1 1" />
+                          <geom name="R_elbow_yaw_link_collision_0" class="collision" pos="0 0 0" quat="1 0 0 0" mesh="collision_57" />
                           <body name="R_wrist_pitch_link" pos="0 0 -0.05575" quat="1 0 0 0">
                             <joint name="R_wrist_pitch_joint" type="hinge" axis="0 1 0" range="-0.68 0.68" damping="0" armature="0" />
                             <inertial pos="0.00244378 0.00252389 -0.01940281" mass="0.49823595" fullinertia="0.00032853 0.00033198 0.00017354 3.17e-06 2.818e-05 -2.391e-05" />
-                            <geom name="R_wrist_pitch_link_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" mesh="visual_82" rgba="0.2 0.2 0.2 1" />
-                            <geom name="R_wrist_pitch_link_collision_0" class="collision" pos="0 0 0" quat="1 0 0 0" mesh="collision_83" />
+                            <geom name="R_wrist_pitch_link_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" mesh="visual_58" rgba="0.2 0.2 0.2 1" />
+                            <geom name="R_wrist_pitch_link_collision_0" class="collision" pos="0 0 0" quat="1 0 0 0" mesh="collision_59" />
                             <body name="R_wrist_roll_link" pos="0 0 -0.0399515014686294" quat="1 0 0 0">
                               <joint name="R_wrist_roll_joint" type="hinge" axis="1 0 0" range="-1.57 1.57" damping="0" armature="0" />
                               <inertial pos="0.008553699999999999 -1.437e-05 -0.02191296" mass="0.04766635" fullinertia="2.225e-05 4.753e-05 3.827e-05 0 -7.710000000000001e-06 0" />
-                              <geom name="R_wrist_roll_link_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" mesh="visual_84" rgba="1 1 1 1" />
-                              <geom name="R_wrist_roll_link_collision_0" class="collision" pos="0 0 0" quat="1 0 0 0" mesh="collision_85" />
+                              <geom name="R_wrist_roll_link_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" mesh="visual_60" rgba="1 1 1 1" />
+                              <geom name="R_wrist_roll_link_collision_0" class="collision" pos="0 0 0" quat="1 0 0 0" mesh="collision_61" />
                               <body name="R_dummy_hand_link" pos="0 0 -0.0485" quat="4.329780281177466e-17 0.7071067811865474 0.7071067811865477 4.329780281177466e-17">
-                                  <inertial pos="0.002699 0.005838 0.056368" mass="0.067" fullinertia="1.262975e-04 1.076168e-04 4.599775e-05 -3.026201e-06 4.053253e-07 -3.369325e-06" />
-                                  <geom name="R_dummy_hand_link_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" mesh="visual_118" rgba="0.2 0.2 0.2 1" />
-                                  <geom name="R_dummy_hand_link_collision_0" class="collision" pos="0 0 0" quat="1 0 0 0" mesh="collision_119" />
+                                <inertial pos="0.002699 0.005838 0.056368" mass="0.067" fullinertia="0.0001262975 0.0001076168 4.599775e-05 -3.026201e-06 4.053253e-07 -3.369325e-06" />
+                                <geom name="R_dummy_hand_link_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" mesh="visual_62" rgba="0.2 0.2 0.2 1" />
+                                <geom name="R_dummy_hand_link_collision_0" class="collision" pos="0 0 0" quat="1 0 0 0" mesh="collision_63" />
                               </body>
                             </body>
                           </body>
@@ -356,13 +302,13 @@
                 <body name="head_yaw_link" pos="0 0 0" quat="1 0 0 0">
                   <joint name="head_yaw_joint" type="hinge" axis="0 0 1" range="-1.658 1.658" damping="0" armature="0" />
                   <inertial pos="-0.00204647 0.00017996 -0.0311295" mass="0.24151544" fullinertia="0.00010433 9.810999999999999e-05 8.868e-05 2.2e-07 1.04e-06 -8e-07" />
-                  <geom name="head_yaw_link_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" mesh="visual_112" rgba="1 1 1 1" />
-                  <geom name="head_yaw_link_collision_0" class="collision" pos="0 0 0" quat="1 0 0 0" mesh="collision_113" />
+                  <geom name="head_yaw_link_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" mesh="visual_64" rgba="1 1 1 1" />
+                  <geom name="head_yaw_link_collision_0" class="collision" pos="0 0 0" quat="1 0 0 0" mesh="collision_65" />
                   <body name="head_pitch_link" pos="0 0 0.0264999999999996" quat="1 0 0 0">
                     <joint name="head_pitch_joint" type="hinge" axis="0 1 0" range="-0.523 0.785" damping="0" armature="0" />
                     <inertial pos="0.02647525 0.00053943 0.05930006" mass="1.13856043" fullinertia="0.00517136 0.00598944 0.00326749 1.895e-05 -0.00081881 4.349e-05" />
-                    <geom name="head_pitch_link_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" mesh="visual_114" rgba="1 1 1 1" />
-                    <geom name="head_pitch_link_collision_0" class="collision" pos="0 0 0" quat="1 0 0 0" mesh="collision_115" />
+                    <geom name="head_pitch_link_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" mesh="visual_66" rgba="1 1 1 1" />
+                    <geom name="head_pitch_link_collision_0" class="collision" pos="0 0 0" quat="1 0 0 0" mesh="collision_67" />
                     <body name="head_imu" pos="0 0 0" quat="0.7071067811865477 0 0 -0.7071067811865475">
                       <inertial pos="0 0 0" mass="0.0001" fullinertia="1e-10 1e-10 1e-10 0 0 0" />
                       <geom name="head_imu_visual_0" class="visual" pos="0 0 0" quat="1 0 0 0" type="box" size="0.0075 0.0075 0.002" rgba="1 1 1 1" />
@@ -409,12 +355,16 @@
     <exclude body1="L_elbow_pitch_link" body2="L_elbow_yaw_link" />
     <exclude body1="L_elbow_yaw_link" body2="L_wrist_pitch_link" />
     <exclude body1="L_wrist_pitch_link" body2="L_wrist_roll_link" />
+    <exclude body1="L_wrist_pitch_link" body2="L_dummy_hand_link" />
+    <exclude body1="L_wrist_roll_link" body2="L_dummy_hand_link" />
     <exclude body1="R_shoulder_pitch_link" body2="R_shoulder_roll_link" />
     <exclude body1="R_shoulder_roll_link" body2="R_shoulder_yaw_link" />
     <exclude body1="R_shoulder_yaw_link" body2="R_elbow_pitch_link" />
     <exclude body1="R_elbow_pitch_link" body2="R_elbow_yaw_link" />
     <exclude body1="R_elbow_yaw_link" body2="R_wrist_pitch_link" />
     <exclude body1="R_wrist_pitch_link" body2="R_wrist_roll_link" />
+    <exclude body1="R_wrist_pitch_link" body2="R_dummy_hand_link" />
+    <exclude body1="R_wrist_roll_link" body2="R_dummy_hand_link" />
     <exclude body1="head_yaw_link" body2="head_pitch_link" />
     <exclude body1="L_knee_pitch_link" body2="L_ankle_roll_link" />
     <exclude body1="R_knee_pitch_link" body2="R_ankle_roll_link" />
@@ -422,10 +372,6 @@
     <exclude body1="waist_roll_link" body2="L_shoulder_roll_link" />
     <exclude body1="waist_roll_link" body2="R_shoulder_roll_link" />
     <exclude body1="waist_roll_link" body2="head_pitch_link" />
-    <exclude body1="L_wrist_pitch_link" body2="L_dummy_hand_link" />
-    <exclude body1="L_wrist_roll_link" body2="L_dummy_hand_link" />
-    <exclude body1="R_wrist_pitch_link" body2="R_dummy_hand_link" />
-    <exclude body1="R_wrist_roll_link" body2="R_dummy_hand_link" />
   </contact>
   <actuator>
     <motor name="L_hip_pitch_joint_motor" joint="L_hip_pitch_joint" gear="1" ctrllimited="true" ctrlrange="-210 210" forcelimited="true" forcerange="-210 210" />
@@ -469,6 +415,6 @@
     <framequat name="head_imu_quat" objtype="site" objname="head_imu_site" />
   </sensor>
   <keyframe>
-    <key name="home" qpos="0 0 0.9201846809352716 1 0 0 0 0 0 0 0.08 0 0 0 0 0 0.08 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0" />
+    <key name="home" qpos="0 0 0.9192512752711351 1 0 0 0 0 0 0 0.08 0 0 0 0 0 0.08 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0" />
   </keyframe>
 </mujoco>

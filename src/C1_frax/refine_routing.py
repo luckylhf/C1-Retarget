@@ -29,10 +29,10 @@ def collision_groups(model):
 def submodel(model,indices):
     """Solver sees only its movable collision class; adoption still checks all."""
     import mink
-    from .ankle_collision import AnkleCollisionAvoidanceLimit
+    from .ankle_collision import ConditionalCollisionAvoidanceLimit
     result=copy.copy(model)
     pairs=model.pairs[np.asarray(indices,int)]
-    result.limit=AnkleCollisionAvoidanceLimit(result.m,[([int(a)],[int(b)]) for a,b in pairs],
+    result.limit=ConditionalCollisionAvoidanceLimit(result.m,[([int(a)],[int(b)]) for a,b in pairs],
         minimum_distance_from_collisions=result.cfg['margin_m'],collision_detection_distance=result.cfg['detection_m'])
     result.pairs=np.asarray(result.limit.geom_id_pairs,int)
     result.names=[[result.m.geom(a).name,result.m.geom(b).name] for a,b in result.pairs]

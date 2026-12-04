@@ -24,7 +24,7 @@ DEFAULTS = dict(enabled=True, margin_m=.0035, detection_m=.08,
 class CollisionModel:
     def __init__(self, robot, config=None):
         import mink
-        from ..ankle_collision import AnkleCollisionAvoidanceLimit
+        from ..ankle_collision import ConditionalCollisionAvoidanceLimit
         self.r = robot
         self.cfg = dict(DEFAULTS, **(config or {}))
         if not (0 <= self.cfg['penetration_tolerance_m'] < self.cfg['margin_m'] < self.cfg['detection_m']):
@@ -80,7 +80,7 @@ class CollisionModel:
             self.scope='full_body_with_full_feet_and_conditional_same_leg_foot_shin'
         if not (np.all(m.geom_contype[ids]==1) and np.all(m.geom_conaffinity[ids]==1)):
             raise ValueError('Collision variant was not initialized for read-only reuse')
-        self.limit = AnkleCollisionAvoidanceLimit(m, groups,
+        self.limit = ConditionalCollisionAvoidanceLimit(m, groups,
             minimum_distance_from_collisions=self.cfg['margin_m'],
             collision_detection_distance=self.cfg['detection_m'])
         self.pairs = np.array(self.limit.geom_id_pairs, dtype=int)
@@ -129,7 +129,7 @@ def scan(model, xs, rotations, subdivisions=None, cache=None, changed=None):
         raise ValueError('interpolation_steps must be a positive integer')
     tol = model.cfg['penetration_tolerance_m']
     cache={} if cache is None else cache
-    conditional_exclusions=model.limit.ankle_rule.describe()
+    conditional_exclusions=model.limit.describe_exclusions()
     key=(steps,tuple(map(tuple,model.pairs.tolist())),tuple(sorted((k,str(v)) for k,v in model.cfg.items())),str(conditional_exclusions))
     valid=False
     if changed is not None and cache.get('key')==key and cache.get('xs',np.empty(0)).shape==xs.shape:

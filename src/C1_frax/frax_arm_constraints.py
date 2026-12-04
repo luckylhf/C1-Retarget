@@ -78,6 +78,7 @@ class ArmGeometry(InequalityConstraint):
         self._activity_q=None;self._activity_value=None
         self.report=dict(policy='declared_arm_geometry_in_initial_frax_swept_v3_fast',pair_count=self.num_rows,
             clearance_target_m=self.margin,scope=self.geometry.names,
+            wrist_collision_exclusion=self.geometry.limit.wrist_rule.describe(),
             interpolation_steps=self.interpolation_steps,
             row_policy='worst sampled clearance per pair, relinearized each IK iteration',
             variables=self.num_columns,

@@ -1,8 +1,8 @@
 {
   "package_version": "1.0.7+c1",
   "solver_policy": "frax_c1_source_shoulders_fast_torso_alignment_v3",
-  "refine_initial_policy": "trusted_nonfoot_contact_sections_v4",
-  "quality_policy": "scoped_collision_support_temporal_v10",
+  "refine_initial_policy": "trusted_nonfoot_contact_sections_v5",
+  "quality_policy": "scoped_collision_support_temporal_v11",
   "default_mode": "fast",
   "default_refine_flow": "A",
   "robot": "walker_c1_31",

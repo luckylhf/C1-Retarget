@@ -1,6 +1,6 @@
 # C1-Retarget工具 【1.0.7+c1】
 
-将 BVH 或 SMPL-X 人体动作转换为 Walker C1 V2 固定假手版的 50 Hz、31 轴轨迹。用 `fast` 预览动作，用 `refine` 转换并验收训练轨迹。两种模式的默认精修路线均为 A。
+将 BVH 或 SMPL-X 人体动作转换为 Walker C1 V2 固定假手版的 50 Hz、31 轴轨迹。默认使用 `fast` 预览动作。使用 `refine` 转换并验收训练轨迹时，默认走精修路线 A。
 
 ## 安装和运行
 
@@ -13,7 +13,9 @@ python -m pip install -c requirements-lock.txt .
 export C1_FRAX_ASSETS="$PWD/assets/C1"
 ```
 
-从 wheel 安装时，将安装命令中的 `.` 替换成 wheel 路径，并将 `C1_FRAX_ASSETS` 指向同版本源码包中的 `assets/C1`。约束文件也在源码包根目录。使用 LaFAN 或 SOMA 输入时，按来源说明准备对应的参考几何，并设置 `C1_FRAX_SOURCE_GEOMETRY`。 [机器人资产](assets/C1/README.md) · [源几何和模型](docs/INPUTS.md)
+从 wheel 安装时，将安装命令中的 `.` 替换成 wheel 路径，并将 `C1_FRAX_ASSETS` 指向该 wheel 构建所用源码中的 `assets/C1`。约束文件也在源码根目录。使用同名的 `1.0.7+c1` 安装包时，请核对构建是否包含提交 `47efb7e` 引入的腕部碰撞规则。需要当前规则时，以上面的命令从当前 Git 工作区安装。 [检查已安装的规则](docs/CURRENT_VERSION.md#安装包与源码) · [机器人资产](assets/C1/README.md)
+
+使用 LaFAN 或 SOMA 输入时，按来源说明准备对应的参考几何，并设置 `C1_FRAX_SOURCE_GEOMETRY`。 [源几何和模型](docs/INPUTS.md)
 
 ## 转换 BVH
 
@@ -49,11 +51,13 @@ C1_frax convert /path/to/input.pt outputs/smplx_refine \
 
 离线自碰和 `--scene` 平台碰撞配对会排除仿真用的脚底圆柱和胶囊。全身自碰模式使用整脚凸包，覆盖脚背、鞋侧及脚与腿。随包 MJCF 用每脚 7 根 V2 胶囊计算仿真接触。
 
+腕部和脚踝的条件碰撞豁免见 [几何与验收规则](docs/SAFETY_REPAIR_RULES.md#几何和时序)。
+
 ## 精修路线和预算
 
 ### 精修流程 A、B、C
 
-`convert` 和 `batch` 省略 `--refine-flow` 时均走 A。测试 B、C 时，用 `--mode refine --refine-flow B` 或 `--mode refine --refine-flow C`，分别写入新目录。
+`--refine-flow` 用于 `--mode refine`。在该模式下，`convert` 和 `batch` 省略 `--refine-flow` 时均走 A。测试 B、C 时，用 `--mode refine --refine-flow B` 或 `--mode refine --refine-flow C`，分别写入新目录。
 
 | 路线 | 精修调度 |
 |---|---|
@@ -61,7 +65,7 @@ C1_frax convert /path/to/input.pt outputs/smplx_refine \
 | **B · 测试线** | 先处理优先落地窗口，再交替派发专项和 V8 连续段，最后用余量做时序修复。 |
 | **C · 测试线** | 按支撑相位联解同窗的脚腿净空、碰撞和身体支撑，按残差及专项进展派发 V8。 |
 
-同一模式的三条路线共用输入审查、Frax 初解、保护约束和终验。 [完整流程](docs/PIPELINE.md)
+三条精修路线共用输入审查、Frax 初解、保护约束和终验。 [完整流程](docs/PIPELINE.md)
 
 `refine` 默认按原始整条动作换算到 50 Hz 的总帧数 × 0.7 秒限制中段专项。初解、时序收尾、限速补帧和终验分别计时。`--repair-budget` 接受秒数，`unlimited` 取消中段总时限及三类专项候选的 20、40、90 秒上限。`--budget` 可限制整次转换或整个批次。 [批处理与预算](docs/BATCH.md)
 

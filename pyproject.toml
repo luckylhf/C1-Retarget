@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "C1_frax"
-version = "1.0.6+c1"
+version = "1.0.7+c1"
 description = "Retarget BVH and SMPL-X human motion to 50 Hz Walker C1 robot references"
 readme = "README.md"
 requires-python = ">=3.11,<3.13"

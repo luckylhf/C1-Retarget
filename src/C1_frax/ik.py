@@ -151,6 +151,8 @@ def make_residual(model, robot, t, w):
     contacts = [(c["body"], np.asarray(c.get("robot_hull", robot.surface_models[c["body"]]["hull"]))) for c in t["body_contacts"]]
     pose_only = t.get('pose_only',False)
     landing = t.get('landing',False)
+    distal_reference_weight = w.get('_protected_distal_reference', 0.)
+    distal_joints = np.array([joint for g in robot.sides.values() for joint in g['arm'][4:]])
 
     def residual(x, ref):
         if 'priority_pose' in ref:x=jnp.where(ref['priority_mask'],ref['priority_pose'],x)
@@ -251,6 +253,8 @@ def make_residual(model, robot, t, w):
         if 'shoulder_reference' in ref:
             shoulder_ids=np.asarray(sum([g['arm'][:3] for g in robot.sides.values()],[]))
             add(x[shoulder_ids]-ref['shoulder_reference'],.25*w['arm_direction'])
+        if distal_reference_weight:
+            add(x[distal_joints] - ref['priority_pose'][distal_joints], distal_reference_weight)
         return jnp.concatenate(res)
     return residual
 
@@ -313,6 +317,10 @@ class FraxIK:
         self.report['pose_only']=bool(t.get('pose_only',False))
         self.report['foot_self_collision_enabled']=bool(t.get('foot_self_collision',False))
         self.report['arm_self_collision_enabled']=bool(t.get('arm_self_collision',False))
+        if cfg.get('_protected_distal_reference', 0.):
+            self.report['protected_arm_tracking_weights'] = dict(
+                hand_direction=cfg['hand_direction'], hand_width=cfg['hand_width'],
+                distal_reference=cfg['_protected_distal_reference'])
         if 'full_chain_reference' in t:
             from .frax_ground_constraints import CLEARANCE_M, ROOT_CORRECTION_SPEED_M_S, ROOT_REFERENCE_BAND_M, STANCE_STEP_PER_AXIS_M, SUBDIVISIONS
             self.report['full_chain_constraints']=dict(surface_clearance_target_m=CLEARANCE_M,

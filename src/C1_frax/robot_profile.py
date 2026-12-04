@@ -106,7 +106,7 @@ SMPLX_SOLE_BAND_M = .012
 SMPLX_SOLE_PERCENTILES = (25, 75)
 
 # The torso and foot frames use the shipped MJCF's link-local XYZ axes.
-# The dummy hands point along +Z, with mirrored index-to-pinky directions.
+# The dummy hands point along +Z, with mirrored thumb-side directions.
 TCP_FORWARD = (0., 0., 1.)
 TCP_WIDTH = {'Left': (0., -1., 0.), 'Right': (0., 1., 0.)}
 FOREARM_WIDTH = (1., 0., 0.)

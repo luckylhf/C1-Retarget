@@ -93,7 +93,15 @@ def solve_protected(robot,t,cfg,baseline,base_solver,root_mode='source',progress
             local['full_chain_reference'] = baseline
         solver=FraxIK(base_solver.iterations,base_solver.initial_iterations,improved=False,assets=base_solver.assets)
         local_cfg=dict(cfg)
-        if name=='feet':local_cfg['leg_direction']=max(float(cfg.get('leg_direction',0.)),float(cfg.get('arm_direction',0.)),2.*float(cfg.get('foot_orientation',0.)))
+        if name=='feet':
+            local_cfg['leg_direction']=max(float(cfg.get('leg_direction',0.)),float(cfg.get('arm_direction',0.)),2.*float(cfg.get('foot_orientation',0.)))
+        else:
+            # Give the palm the same priority as the upper arm and forearm.
+            # Use the incoming pose as a soft J5–J7 reference in avoidance.
+            arm_weight = float(cfg['arm_direction'])
+            local_cfg.update(hand_direction=max(cfg['hand_direction'], arm_weight),
+                             hand_width=max(cfg['hand_width'], arm_weight),
+                             _protected_distal_reference=arm_weight)
         rows,records=solver(robot,local,local_cfg,progress) if progress else solver(robot,local,local_cfg)
         if not np.array_equal(rows[:,mask],reference[:,mask]):raise ValueError('Protected upstream stage moved in '+name+' solve')
         if name=='feet' and auto_lower and root_mode=='feasible' and correct_transitions:

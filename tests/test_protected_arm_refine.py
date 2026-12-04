@@ -6,6 +6,36 @@ from C1_frax.experimental_arm_refine import refine
 from C1_frax.v8 import convert as converter
 
 
+def test_protected_arm_residual_tracks_incoming_j5_j6_j7(c1_synthetic_clip):
+    import jax
+    from C1_frax.ik import make_residual, targets as ik_targets
+    from C1_frax.kinematics import C1Kinematics
+
+    cfg, targets, rows = c1_synthetic_clip
+    robot = converter.Robot()
+    converter.configure(robot, cfg['anatomy'])
+    distal = [i for arm in robot.sides.values() for i in arm['arm'][4:]]
+    mask = np.ones(profile.POSE_SIZE, bool)
+    for arm in robot.sides.values():
+        mask[arm['arm']] = False
+    protected = dict(targets, priority_pose=rows, priority_mask=mask, arm_self_collision=True)
+    frame = jax.tree.map(lambda value: value[0], ik_targets(protected, robot))
+    seed = rows[0]
+    frame.update(first=1., previous=seed, predicted=seed, root_velocity_goal=seed[:3])
+    model = C1Kinematics(robot)
+    weight = cfg['solver']['arm_direction']
+    without_reference = make_residual(model, robot, protected, cfg['solver'])
+    with_reference = make_residual(model, robot, protected, dict(cfg['solver'],
+                                           _protected_distal_reference=weight))
+    bent = seed.copy()
+    bent[distal] += np.deg2rad([8., -6., 65., -10., 6., 65.])
+    original = np.asarray(without_reference(bent, frame))
+    actual = np.asarray(with_reference(bent, frame))
+    np.testing.assert_array_equal(actual[:-6], original)
+    np.testing.assert_allclose(actual[-6:], weight * (bent[distal] - seed[distal]))
+    np.testing.assert_array_equal(with_reference(seed, frame)[-6:], np.zeros(6))
+
+
 def test_arm_fit_obeys_internal_protected_frame_seams(c1_synthetic_clip):
     cfg, targets, rows = c1_synthetic_clip
     seed = rows[40]

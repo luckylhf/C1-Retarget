@@ -5,14 +5,14 @@
   </mujoco>
   <link name="base_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="-0.00060742 0 -0.00390464" />
-      <mass value="5.32923152" />
-      <inertia ixx="0.02561815" ixy="3.016E-05" ixz="-1.012E-05" iyy="0.01751097" iyz="-2.5E-07" izz="0.02397466" />
+      <origin rpy="0 0 0" xyz="-0.00074453 -3.19E-06 -0.0044289" />
+      <mass value="5.444" />
+      <inertia ixx="0.026337" ixy="4.604E-05" ixz="4.238E-05" iyy="0.017546" iyz="1.3E-07" izz="0.02474" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/base_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/base_link.STL" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -21,20 +21,20 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/base_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/base_link.STL" />
       </geometry>
     </collision>
   </link>
   <link name="L_hip_pitch_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="0.0048541 0.05006963 -0.01502711" />
-      <mass value="1.65568528" />
-      <inertia ixx="0.00241952" ixy="-3.402E-05" ixz="2.351E-05" iyy="0.00281444" iyz="0.00017664" izz="0.00267135" />
+      <origin rpy="0 0 0" xyz="0.0025334 0.049479 -0.014363" />
+      <mass value="1.7452" />
+      <inertia ixx="0.0027554" ixy="-5.7E-07" ixz="1.245E-05" iyy="0.0029809" iyz="0.00020434" izz="0.0028414" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/L_hip_pitch_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/L_hip_pitch_link.STL" />
       </geometry>
       <material name="">
         <color rgba="0.2 0.2 0.2 1" />
@@ -43,7 +43,7 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/L_hip_pitch_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/L_hip_pitch_link.STL" />
       </geometry>
     </collision>
   </link>
@@ -52,18 +52,18 @@
     <parent link="base_link" />
     <child link="L_hip_pitch_link" />
     <axis xyz="0 1 0" />
-    <limit effort="210" lower="-2.98" upper="2.53" velocity="10.47" />
+    <limit effort="210" lower="-2.949" upper="2.338" velocity="10.47" />
   </joint>
   <link name="L_hip_roll_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="0.00120874 0.00203626 -0.0330367" />
-      <mass value="0.51480778" />
-      <inertia ixx="0.00068355" ixy="1.85E-06" ixz="-2.72E-05" iyy="0.00158828" iyz="-1.21E-06" izz="0.00152555" />
+      <origin rpy="0 0 0" xyz="0.0016886 0.0019956 -0.033289" />
+      <mass value="0.52689" />
+      <inertia ixx="0.00069396" ixy="2.55E-06" ixz="-2.804E-05" iyy="0.0016207" iyz="-1.44E-06" izz="0.0015619" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/L_hip_roll_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/L_hip_roll_link.STL" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -72,12 +72,12 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/L_hip_roll_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/L_hip_roll_link.STL" />
       </geometry>
     </collision>
   </link>
   <joint name="L_hip_roll_joint" type="revolute">
-    <origin rpy="0.261799387799153 0 0" xyz="0 0.0535794918034543 -0.0199999995489613" />
+    <origin rpy="0.2618 0 0" xyz="0 0.0535 -0.02" />
     <parent link="L_hip_pitch_link" />
     <child link="L_hip_roll_link" />
     <axis xyz="1 0 0" />
@@ -85,14 +85,14 @@
   </joint>
   <link name="L_hip_yaw_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="-0.00120768 -0.00740878 -0.12389527" />
-      <mass value="5.13192556" />
-      <inertia ixx="0.04241863" ixy="8.24E-05" ixz="-0.00142152" iyy="0.04461162" iyz="-0.00037262" izz="0.01097702" />
+      <origin rpy="0 0 0" xyz="-0.0015958 -0.007073 -0.12654" />
+      <mass value="5.1479" />
+      <inertia ixx="0.045795" ixy="6.076E-05" ixz="-0.0018968" iyy="0.047965" iyz="-0.00028136" izz="0.011091" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/L_hip_yaw_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/L_hip_yaw_link.STL" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -101,12 +101,12 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/L_hip_yaw_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/L_hip_yaw_link.STL" />
       </geometry>
     </collision>
   </link>
   <joint name="L_hip_yaw_joint" type="revolute">
-    <origin rpy="0 0 0" xyz="0 0 -0.0621000000000043" />
+    <origin rpy="0 0 0" xyz="0 0 -0.0621" />
     <parent link="L_hip_roll_link" />
     <child link="L_hip_yaw_link" />
     <axis xyz="0 0 1" />
@@ -114,14 +114,14 @@
   </joint>
   <link name="L_knee_pitch_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="0.00270804 3.653E-05 -0.16040743" />
-      <mass value="3.32222379" />
-      <inertia ixx="0.03667868" ixy="-7.25E-06" ixz="-0.00131399" iyy="0.03696149" iyz="-0.00015599" izz="0.00351475" />
+      <origin rpy="0 0 0" xyz="0.0038127 0.00040249 -0.16293" />
+      <mass value="3.1904" />
+      <inertia ixx="0.034839" ixy="-4.836E-05" ixz="-0.0016724" iyy="0.035371" iyz="-0.00020527" izz="0.0035889" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/L_knee_pitch_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/L_knee_pitch_link.STL" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -130,27 +130,27 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/L_knee_pitch_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/L_knee_pitch_link.STL" />
       </geometry>
     </collision>
   </link>
   <joint name="L_knee_pitch_joint" type="revolute">
-    <origin rpy="0 0 0" xyz="-0.0349999999999581 0 -0.317899997262446" />
+    <origin rpy="0 0 0" xyz="-0.035 0 -0.3179" />
     <parent link="L_hip_yaw_link" />
     <child link="L_knee_pitch_link" />
     <axis xyz="0 1 0" />
-    <limit effort="210" lower="0.08" upper="2.478" velocity="10.47" />
+    <limit effort="210" lower="0.0" upper="2.583" velocity="10.47" />
   </joint>
   <link name="L_ankle_pitch_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="-0.00012374 -0.00221434 -0.0057231" />
-      <mass value="0.11058391" />
-      <inertia ixx="2.571E-05" ixy="3E-08" ixz="-8E-08" iyy="3.443E-05" iyz="1.4E-06" izz="4.678E-05" />
+      <origin rpy="0 0 0" xyz="-0.0023581 -0.0023958 -0.0052083" />
+      <mass value="0.10217" />
+      <inertia ixx="2.515E-05" ixy="5.8E-07" ixz="-1.64E-06" iyy="2.51E-05" iyz="1.27E-06" izz="3.776E-05" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/L_ankle_pitch_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/L_ankle_pitch_link.STL" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -159,12 +159,12 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/L_ankle_pitch_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/L_ankle_pitch_link.STL" />
       </geometry>
     </collision>
   </link>
   <joint name="L_ankle_pitch_joint" type="revolute">
-    <origin rpy="0 0 0" xyz="0 0 -0.409999999999987" />
+    <origin rpy="0 0 0" xyz="0 0 -0.41" />
     <parent link="L_knee_pitch_link" />
     <child link="L_ankle_pitch_link" />
     <axis xyz="0 1 0" />
@@ -172,14 +172,14 @@
   </joint>
   <link name="L_ankle_roll_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="0.03406324 2.02E-06 -0.020996" />
-      <mass value="0.82687057" />
-      <inertia ixx="0.00099158" ixy="-1.9E-07" ixz="0.0002988" iyy="0.00442435" iyz="-2E-08" izz="0.00489724" />
+      <origin rpy="0 0 0" xyz="0.023017 3.5E-06 -0.02251" />
+      <mass value="0.68906" />
+      <inertia ixx="0.00075692" ixy="-5.1E-07" ixz="0.00028738" iyy="0.0029339" iyz="-4E-08" izz="0.0031312" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/L_ankle_roll_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/L_ankle_roll_link.STL" />
       </geometry>
       <material name="">
         <color rgba="0.2 0.2 0.2 1" />
@@ -187,51 +187,51 @@
     </visual>
     <collision name="foot_left_front_outer">
       <!-- C1 sole capsule core. The cylinder length excludes the hemispherical ends. -->
-      <origin xyz="0.0955 -0.041 -0.039" rpy="0 1.570796326794897 0" />
+      <origin xyz="0.0805 -0.033 -0.0405" rpy="0 1.570796326794897 0" />
       <geometry>
-        <cylinder radius="0.0115" length="0.058" />
+        <cylinder radius="0.0115" length="0.037" />
       </geometry>
     </collision>
     <collision name="foot_left_front_inner">
       <!-- C1 sole capsule core. The cylinder length excludes the hemispherical ends. -->
-      <origin xyz="0.09575 0.041 -0.039" rpy="0 1.570796326794897 0" />
+      <origin xyz="0.0805 0.033 -0.0405" rpy="0 1.570796326794897 0" />
       <geometry>
-        <cylinder radius="0.0115" length="0.0575" />
+        <cylinder radius="0.0115" length="0.037" />
       </geometry>
     </collision>
-    <collision name="foot_left_mid_outer">
+    <collision name="foot_left_heel_outer">
       <!-- C1 sole capsule core. The cylinder length excludes the hemispherical ends. -->
-      <origin xyz="0.0425 -0.036 -0.039" rpy="0 1.570796326794897 0" />
+      <origin xyz="-0.04275 -0.0315 -0.0405" rpy="0 1.570796326794897 0" />
       <geometry>
-        <cylinder radius="0.0115" length="0.2" />
+        <cylinder radius="0.0115" length="0.0095" />
       </geometry>
     </collision>
-    <collision name="foot_left_mid_inner">
+    <collision name="foot_left_heel_inner">
       <!-- C1 sole capsule core. The cylinder length excludes the hemispherical ends. -->
-      <origin xyz="0.04275 0.036 -0.039" rpy="0 1.570796326794897 0" />
+      <origin xyz="-0.04275 0.0315 -0.0405" rpy="0 1.570796326794897 0" />
       <geometry>
-        <cylinder radius="0.0115" length="0.1985" />
+        <cylinder radius="0.0115" length="0.0095" />
       </geometry>
     </collision>
     <collision name="foot_left_strip_outer">
       <!-- C1 sole capsule core. The cylinder length excludes the hemispherical ends. -->
-      <origin xyz="0.047 -0.021 -0.039" rpy="0 1.570796326794897 0" />
+      <origin xyz="0.038 -0.016 -0.0405" rpy="0 1.570796326794897 0" />
       <geometry>
-        <cylinder radius="0.0115" length="0.228" />
+        <cylinder radius="0.0115" length="0.193" />
       </geometry>
     </collision>
     <collision name="foot_left_strip_center">
       <!-- C1 sole capsule core. The cylinder length excludes the hemispherical ends. -->
-      <origin xyz="0.049 0 -0.039" rpy="0 1.570796326794897 0" />
+      <origin xyz="0.04 0 -0.0405" rpy="0 1.570796326794897 0" />
       <geometry>
-        <cylinder radius="0.0115" length="0.236" />
+        <cylinder radius="0.0115" length="0.201" />
       </geometry>
     </collision>
     <collision name="foot_left_strip_inner">
       <!-- C1 sole capsule core. The cylinder length excludes the hemispherical ends. -->
-      <origin xyz="0.0475 0.021 -0.039" rpy="0 1.570796326794897 0" />
+      <origin xyz="0.038 0.016 -0.0405" rpy="0 1.570796326794897 0" />
       <geometry>
-        <cylinder radius="0.0115" length="0.228" />
+        <cylinder radius="0.0115" length="0.193" />
       </geometry>
     </collision>
   </link>
@@ -272,14 +272,14 @@
   </ft_sensor>
   <link name="R_hip_pitch_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="0.0062436 -0.05042619 -0.01471604" />
-      <mass value="1.65592419" />
-      <inertia ixx="0.00242058" ixy="1.359E-05" ixz="4.82E-05" iyy="0.00275017" iyz="-0.0001869" izz="0.00261347" />
+      <origin rpy="0 0 0" xyz="0.0054472 -0.049828 -0.014788" />
+      <mass value="1.7431" />
+      <inertia ixx="0.0026052" ixy="1.841E-05" ixz="4.195E-05" iyy="0.0029323" iyz="-0.00019118" izz="0.0028061" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/R_hip_pitch_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/R_hip_pitch_link.STL" />
       </geometry>
       <material name="">
         <color rgba="0.2 0.2 0.2 1" />
@@ -288,27 +288,27 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/R_hip_pitch_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/R_hip_pitch_link.STL" />
       </geometry>
     </collision>
   </link>
   <joint name="R_hip_pitch_joint" type="revolute">
-    <origin rpy="0.261799387799121 0 0" xyz="0 -0.073422566263531 -0.0196735173365314" />
+    <origin rpy="0.2618 0 0" xyz="0 -0.073499 -0.019694" />
     <parent link="base_link" />
     <child link="R_hip_pitch_link" />
     <axis xyz="0 1 0" />
-    <limit effort="210" lower="-2.98" upper="2.53" velocity="10.47" />
+    <limit effort="210" lower="-2.949" upper="2.338" velocity="10.47" />
   </joint>
   <link name="R_hip_roll_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="0.00120761 -0.00204745 -0.033039" />
-      <mass value="0.51480826" />
-      <inertia ixx="0.00068354" ixy="-2.15E-06" ixz="-2.723E-05" iyy="0.00158816" iyz="1.2E-06" izz="0.00152554" />
+      <origin rpy="0 0 0" xyz="0.0016874 -0.0019945 -0.033291" />
+      <mass value="0.52689" />
+      <inertia ixx="0.00069398" ixy="-2.46E-06" ixz="-2.807E-05" iyy="0.0016206" iyz="1.5E-06" izz="0.0015619" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/R_hip_roll_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/R_hip_roll_link.STL" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -317,12 +317,12 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/R_hip_roll_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/R_hip_roll_link.STL" />
       </geometry>
     </collision>
   </link>
   <joint name="R_hip_roll_joint" type="revolute">
-    <origin rpy="-0.2618 0 0" xyz="0 -0.053579 -0.02" />
+    <origin rpy="-0.2618 0 0" xyz="0 -0.0535 -0.02" />
     <parent link="R_hip_pitch_link" />
     <child link="R_hip_roll_link" />
     <axis xyz="1 0 0" />
@@ -330,14 +330,14 @@
   </joint>
   <link name="R_hip_yaw_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="-0.00120109 0.00740989 -0.12388792" />
-      <mass value="5.13154726" />
-      <inertia ixx="0.04242003" ixy="-9.387E-05" ixz="-0.00132247" iyy="0.04461121" iyz="0.00037314" izz="0.01097485" />
+      <origin rpy="0 0 0" xyz="-0.0014438 0.0070817 -0.12653" />
+      <mass value="5.145" />
+      <inertia ixx="0.045756" ixy="-9.528E-05" ixz="-0.0018354" iyy="0.047937" iyz="0.00028176" izz="0.011081" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/R_hip_yaw_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/R_hip_yaw_link.STL" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -346,7 +346,7 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/R_hip_yaw_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/R_hip_yaw_link.STL" />
       </geometry>
     </collision>
   </link>
@@ -359,14 +359,14 @@
   </joint>
   <link name="R_knee_pitch_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="0.00271353 -0.00017413 -0.1604776" />
-      <mass value="3.32311625" />
-      <inertia ixx="0.03667916" ixy="2.614E-05" ixz="-0.00129682" iyy="0.03697352" iyz="0.00015974" izz="0.00350144" />
+      <origin rpy="0 0 0" xyz="0.0038377 -0.00052243 -0.16304" />
+      <mass value="3.1897" />
+      <inertia ixx="0.03483" ixy="6.024E-05" ixz="-0.0016563" iyy="0.035374" iyz="0.00020744" izz="0.0035686" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/R_knee_pitch_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/R_knee_pitch_link.STL" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -375,7 +375,7 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/R_knee_pitch_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/R_knee_pitch_link.STL" />
       </geometry>
     </collision>
   </link>
@@ -384,18 +384,18 @@
     <parent link="R_hip_yaw_link" />
     <child link="R_knee_pitch_link" />
     <axis xyz="0 1 0" />
-    <limit effort="210" lower="0.08" upper="2.478" velocity="10.47" />
+    <limit effort="210" lower="0.0" upper="2.583" velocity="10.47" />
   </joint>
   <link name="R_ankle_pitch_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="0.00012374 0.00221434 -0.0057231" />
-      <mass value="0.11058391" />
-      <inertia ixx="2.571E-05" ixy="3E-08" ixz="8E-08" iyy="3.443E-05" iyz="-1.4E-06" izz="4.678E-05" />
+      <origin rpy="0 0 0" xyz="-0.0024351 0.0023963 -0.0052076" />
+      <mass value="0.10217" />
+      <inertia ixx="2.515E-05" ixy="-6E-07" ixz="-1.69E-06" iyy="2.506E-05" iyz="-1.27E-06" izz="3.773E-05" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/R_ankle_pitch_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/R_ankle_pitch_link.STL" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -404,12 +404,12 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/R_ankle_pitch_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/R_ankle_pitch_link.STL" />
       </geometry>
     </collision>
   </link>
   <joint name="R_ankle_pitch_joint" type="revolute">
-    <origin rpy="0 0 0" xyz="0 0 -0.410000000000008" />
+    <origin rpy="0 0 0" xyz="0 0 -0.41" />
     <parent link="R_knee_pitch_link" />
     <child link="R_ankle_pitch_link" />
     <axis xyz="0 1 0" />
@@ -417,14 +417,14 @@
   </joint>
   <link name="R_ankle_roll_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="0.03406324 2.02E-06 -0.020996" />
-      <mass value="0.82687057" />
-      <inertia ixx="0.00099158" ixy="-1.9E-07" ixz="0.0002988" iyy="0.00442435" iyz="-2E-08" izz="0.00489724" />
+      <origin rpy="0 0 0" xyz="0.023017 3.5E-06 -0.02251" />
+      <mass value="0.68906" />
+      <inertia ixx="0.00075692" ixy="-5.1E-07" ixz="0.00028738" iyy="0.0029339" iyz="-4E-08" izz="0.0031312" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/R_ankle_roll_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/R_ankle_roll_link.STL" />
       </geometry>
       <material name="">
         <color rgba="0.2 0.2 0.2 1" />
@@ -432,51 +432,51 @@
     </visual>
     <collision name="foot_right_front_outer">
       <!-- C1 sole capsule core. The cylinder length excludes the hemispherical ends. -->
-      <origin xyz="0.0955 -0.041 -0.039" rpy="0 1.570796326794897 0" />
+      <origin xyz="0.0805 -0.033 -0.0405" rpy="0 1.570796326794897 0" />
       <geometry>
-        <cylinder radius="0.0115" length="0.058" />
+        <cylinder radius="0.0115" length="0.037" />
       </geometry>
     </collision>
     <collision name="foot_right_front_inner">
       <!-- C1 sole capsule core. The cylinder length excludes the hemispherical ends. -->
-      <origin xyz="0.09575 0.041 -0.039" rpy="0 1.570796326794897 0" />
+      <origin xyz="0.0805 0.033 -0.0405" rpy="0 1.570796326794897 0" />
       <geometry>
-        <cylinder radius="0.0115" length="0.0575" />
+        <cylinder radius="0.0115" length="0.037" />
       </geometry>
     </collision>
-    <collision name="foot_right_mid_outer">
+    <collision name="foot_right_heel_outer">
       <!-- C1 sole capsule core. The cylinder length excludes the hemispherical ends. -->
-      <origin xyz="0.0425 -0.036 -0.039" rpy="0 1.570796326794897 0" />
+      <origin xyz="-0.04275 -0.0315 -0.0405" rpy="0 1.570796326794897 0" />
       <geometry>
-        <cylinder radius="0.0115" length="0.2" />
+        <cylinder radius="0.0115" length="0.0095" />
       </geometry>
     </collision>
-    <collision name="foot_right_mid_inner">
+    <collision name="foot_right_heel_inner">
       <!-- C1 sole capsule core. The cylinder length excludes the hemispherical ends. -->
-      <origin xyz="0.04275 0.036 -0.039" rpy="0 1.570796326794897 0" />
+      <origin xyz="-0.04275 0.0315 -0.0405" rpy="0 1.570796326794897 0" />
       <geometry>
-        <cylinder radius="0.0115" length="0.1985" />
+        <cylinder radius="0.0115" length="0.0095" />
       </geometry>
     </collision>
     <collision name="foot_right_strip_outer">
       <!-- C1 sole capsule core. The cylinder length excludes the hemispherical ends. -->
-      <origin xyz="0.047 -0.021 -0.039" rpy="0 1.570796326794897 0" />
+      <origin xyz="0.038 -0.016 -0.0405" rpy="0 1.570796326794897 0" />
       <geometry>
-        <cylinder radius="0.0115" length="0.228" />
+        <cylinder radius="0.0115" length="0.193" />
       </geometry>
     </collision>
     <collision name="foot_right_strip_center">
       <!-- C1 sole capsule core. The cylinder length excludes the hemispherical ends. -->
-      <origin xyz="0.049 0 -0.039" rpy="0 1.570796326794897 0" />
+      <origin xyz="0.04 0 -0.0405" rpy="0 1.570796326794897 0" />
       <geometry>
-        <cylinder radius="0.0115" length="0.236" />
+        <cylinder radius="0.0115" length="0.201" />
       </geometry>
     </collision>
     <collision name="foot_right_strip_inner">
       <!-- C1 sole capsule core. The cylinder length excludes the hemispherical ends. -->
-      <origin xyz="0.0475 0.021 -0.039" rpy="0 1.570796326794897 0" />
+      <origin xyz="0.038 0.016 -0.0405" rpy="0 1.570796326794897 0" />
       <geometry>
-        <cylinder radius="0.0115" length="0.228" />
+        <cylinder radius="0.0115" length="0.193" />
       </geometry>
     </collision>
   </link>
@@ -517,14 +517,14 @@
   </ft_sensor>
   <link name="waist_yaw_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="0.00270178 -0.00088235 0.03695265" />
-      <mass value="2.06130216" />
-      <inertia ixx="0.00455692" ixy="2.339E-05" ixz="-0.0004179" iyy="0.00399271" iyz="9.219E-05" izz="0.00564475" />
+      <origin rpy="0 0 0" xyz="0.0026713 -0.0008809 0.036942" />
+      <mass value="2.0615" />
+      <inertia ixx="0.004557" ixy="2.383E-05" ixz="-0.0004175" iyy="0.0039926" iyz="9.227E-05" izz="0.0056452" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/waist_yaw_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/waist_yaw_link.STL" />
       </geometry>
       <material name="">
         <color rgba="0.2 0.2 0.2 1" />
@@ -533,12 +533,12 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/waist_yaw_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/waist_yaw_link.STL" />
       </geometry>
     </collision>
   </link>
   <joint name="waist_yaw_joint" type="revolute">
-    <origin rpy="0.0 0.0 0.0" xyz="0 0 0.0766405733000631" />
+    <origin rpy="0.0 0.0 0.0" xyz="0 0 0.076641" />
     <parent link="base_link" />
     <child link="waist_yaw_link" />
     <axis xyz="0 0 1" />
@@ -546,14 +546,14 @@
   </joint>
   <link name="waist_pitch_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="-0.00141152 -0.00378014 -1.015E-05" />
+      <origin rpy="0 0 0" xyz="-0.0014115 -0.0037801 -1.015E-05" />
       <mass value="1.56616016" />
       <inertia ixx="0.00193458" ixy="4.94E-06" ixz="-2.31E-06" iyy="0.00149086" iyz="1.11E-06" izz="0.0020082" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/waist_pitch_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/waist_pitch_link.STL" />
       </geometry>
       <material name="">
         <color rgba="0.2 0.2 0.2 1" />
@@ -562,12 +562,12 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/waist_pitch_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/waist_pitch_link.STL" />
       </geometry>
     </collision>
   </link>
   <joint name="waist_pitch_joint" type="revolute">
-    <origin rpy="0 0 0" xyz="0.0399999999999999 0 0.1155" />
+    <origin rpy="0 0 0" xyz="0.04 0 0.1155" />
     <parent link="waist_yaw_link" />
     <child link="waist_pitch_link" />
     <axis xyz="0 1 0" />
@@ -575,14 +575,14 @@
   </joint>
   <link name="waist_roll_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="-0.0023246 0.00010908 0.15067891" />
-      <mass value="13.34004282" />
-      <inertia ixx="0.14820786" ixy="-0.0001414" ixz="-0.00914777" iyy="0.12699244" iyz="0.00012313" izz="0.07921235" />
+      <origin rpy="0 0 0" xyz="-0.00022115 0.00014526 0.1493" />
+      <mass value="12.527" />
+      <inertia ixx="0.13862" ixy="-9.394E-05" ixz="-0.0074388" iyy="0.116" iyz="9.499E-05" izz="0.076678" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/waist_roll_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/waist_roll_link.STL" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -591,12 +591,12 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/waist_roll_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/waist_roll_link.STL" />
       </geometry>
     </collision>
   </link>
   <joint name="waist_roll_joint" type="revolute">
-    <origin rpy="0 0 0" xyz="-0.0515000000005501 0 0" />
+    <origin rpy="0 0 0" xyz="-0.0515 0 0" />
     <parent link="waist_pitch_link" />
     <child link="waist_roll_link" />
     <axis xyz="1 0 0" />
@@ -623,21 +623,21 @@
     </inertial>
   </link>
   <joint name="L_arm_base_joint" type="fixed">
-    <origin rpy="0.174532925199404 0 0" xyz="0.0 0.114261537495599 0.0" />
+    <origin rpy="0.17453 0 0" xyz="0.0 0.114 0.0" />
     <parent link="torso_link" />
     <child link="L_arm_base_link" />
     <axis xyz="0 0 1" />
   </joint>
   <link name="L_shoulder_pitch_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="0.00379496 0.04690286 -4.625E-05" />
-      <mass value="0.79842185" />
-      <inertia ixx="0.00053576" ixy="-1.098E-05" ixz="-2.52E-06" iyy="0.00048497" iyz="5.49E-06" izz="0.00056322" />
+      <origin rpy="0 0 0" xyz="0.0036978 0.042956 -0.00038502" />
+      <mass value="0.81049" />
+      <inertia ixx="0.00073211" ixy="3.601E-05" ixz="2.92E-06" iyy="0.00052937" iyz="-2.31E-06" izz="0.00077812" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/L_shoulder_pitch_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/L_shoulder_pitch_link.STL" />
       </geometry>
       <material name="">
         <color rgba="0.2 0.2 0.2 1" />
@@ -646,7 +646,7 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/L_shoulder_pitch_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/L_shoulder_pitch_link.STL" />
       </geometry>
     </collision>
   </link>
@@ -655,18 +655,18 @@
     <parent link="L_arm_base_link" />
     <child link="L_shoulder_pitch_link" />
     <axis xyz="0 1 0" />
-    <limit effort="60" lower="-3.089" upper="2.565" velocity="13.61" />
+    <limit effort="60" lower="-3.193" upper="2.513" velocity="13.61" />
   </joint>
   <link name="L_shoulder_roll_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="0.00388223 0.00090177 -0.08144232" />
-      <mass value="0.95445238" />
-      <inertia ixx="0.00164727" ixy="7.19E-06" ixz="-0.00025056" iyy="0.00173441" iyz="-6.456E-05" izz="0.00083765" />
+      <origin rpy="0 0 0" xyz="0.0038305 0.0010709 -0.078245" />
+      <mass value="0.98066" />
+      <inertia ixx="0.0016359" ixy="7.86E-06" ixz="-0.00024334" iyy="0.0017227" iyz="-7.007E-05" izz="0.00086072" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/L_shoulder_roll_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/L_shoulder_roll_link.STL" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -675,27 +675,27 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/L_shoulder_roll_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/L_shoulder_roll_link.STL" />
       </geometry>
     </collision>
   </link>
   <joint name="L_shoulder_roll_joint" type="revolute">
-    <origin rpy="0 0 0" xyz="0 0.0499000000000001 0" />
+    <origin rpy="0 0 0" xyz="0 0.0499 0" />
     <parent link="L_shoulder_pitch_link" />
     <child link="L_shoulder_roll_link" />
     <axis xyz="1 0 0" />
-    <limit effort="60" lower="-0.139" upper="1.884" velocity="13.61" />
+    <limit effort="60" lower="-0.052" upper="1.884" velocity="13.61" />
   </joint>
   <link name="L_shoulder_yaw_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="-0.00111624 -0.00509191 -0.07778589" />
-      <mass value="0.95157552" />
-      <inertia ixx="0.00135197" ixy="2.72E-06" ixz="2.03E-05" iyy="0.00136425" iyz="-6.158E-05" izz="0.0006392" />
+      <origin rpy="0 0 0" xyz="-0.00041351 -0.0021392 -0.073985" />
+      <mass value="1.0266" />
+      <inertia ixx="0.0016702" ixy="-1.28E-06" ixz="-7.87E-06" iyy="0.0016748" iyz="-4.523E-05" izz="0.00069616" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/L_shoulder_yaw_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/L_shoulder_yaw_link.STL" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -704,12 +704,12 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/L_shoulder_yaw_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/L_shoulder_yaw_link.STL" />
       </geometry>
     </collision>
   </link>
   <joint name="L_shoulder_yaw_joint" type="revolute">
-    <origin rpy="0 0 0" xyz="0 0 -0.126749998384828" />
+    <origin rpy="0 0 0" xyz="0 0 -0.12675" />
     <parent link="L_shoulder_roll_link" />
     <child link="L_shoulder_yaw_link" />
     <axis xyz="0 0 1" />
@@ -717,14 +717,14 @@
   </joint>
   <link name="L_elbow_pitch_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="-0.00109585 -0.00301164 -0.08162983" />
-      <mass value="0.91030288" />
-      <inertia ixx="0.0015001" ixy="-7.5E-07" ixz="6.414E-05" iyy="0.00142992" iyz="0.00019571" izz="0.00073744" />
+      <origin rpy="0 0 0" xyz="-0.0010715 -0.0026085 -0.078226" />
+      <mass value="0.93434" />
+      <inertia ixx="0.0015204" ixy="1.39E-06" ixz="6.301E-05" iyy="0.0014395" iyz="0.00016893" izz="0.00076531" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/L_elbow_pitch_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/L_elbow_pitch_link.STL" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -733,12 +733,12 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/L_elbow_pitch_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/L_elbow_pitch_link.STL" />
       </geometry>
     </collision>
   </link>
   <joint name="L_elbow_pitch_joint" type="revolute">
-    <origin rpy="0 0 0" xyz="0 0 -0.0932499981849194" />
+    <origin rpy="0 0 0" xyz="0 0 -0.09325" />
     <parent link="L_shoulder_yaw_link" />
     <child link="L_elbow_pitch_link" />
     <axis xyz="0 1 0" />
@@ -746,14 +746,14 @@
   </joint>
   <link name="L_elbow_yaw_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="0.00041996 0.00835103 -0.0205441" />
-      <mass value="0.09233082" />
-      <inertia ixx="8.165E-05" ixy="1.5E-07" ixz="6.7E-07" iyy="6.775E-05" iyz="1.273E-05" izz="7.884E-05" />
+      <origin rpy="0 0 0" xyz="0.00042344 0.0081769 -0.019724" />
+      <mass value="0.091334" />
+      <inertia ixx="7.829E-05" ixy="1.4E-07" ixz="7E-07" iyy="6.589E-05" iyz="1.157E-05" izz="7.729E-05" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/L_elbow_yaw_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/L_elbow_yaw_link.STL" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -762,12 +762,12 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/L_elbow_yaw_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/L_elbow_yaw_link.STL" />
       </geometry>
     </collision>
   </link>
   <joint name="L_elbow_yaw_joint" type="revolute">
-    <origin rpy="0 0 0" xyz="0 0 -0.124250001797163" />
+    <origin rpy="0 0 0" xyz="0 0 -0.12425" />
     <parent link="L_elbow_pitch_link" />
     <child link="L_elbow_yaw_link" />
     <axis xyz="0 0 1" />
@@ -775,14 +775,14 @@
   </joint>
   <link name="L_wrist_pitch_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="0.00244378 0.00252389 -0.01940281" />
-      <mass value="0.49823595" />
-      <inertia ixx="0.00032853" ixy="3.17E-06" ixz="2.818E-05" iyy="0.00033198" iyz="-2.391E-05" izz="0.00017354" />
+      <origin rpy="0 0 0" xyz="0.00052086 0.00057828 -0.01473" />
+      <mass value="0.566" />
+      <inertia ixx="0.00056308" ixy="-1.68E-06" ixz="2.71E-06" iyy="0.00058166" iyz="1.6E-06" izz="0.00021823" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/L_wrist_pitch_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/L_wrist_pitch_link.STL" />
       </geometry>
       <material name="">
         <color rgba="0.2 0.2 0.2 1" />
@@ -791,7 +791,7 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/L_wrist_pitch_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/L_wrist_pitch_link.STL" />
       </geometry>
     </collision>
   </link>
@@ -804,14 +804,14 @@
   </joint>
   <link name="L_wrist_roll_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="0.0085537 -1.437E-05 -0.02191296" />
-      <mass value="0.04766635" />
-      <inertia ixx="2.225E-05" ixy="0" ixz="-7.71E-06" iyy="4.753E-05" iyz="0" izz="3.827E-05" />
+      <origin rpy="0 0 0" xyz="0.0090577 0.00035197 -0.020595" />
+      <mass value="0.042897" />
+      <inertia ixx="1.801E-05" ixy="1.2E-07" ixz="-6.41E-06" iyy="4.268E-05" iyz="3.1E-07" izz="3.349E-05" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/visual/L_wrist_roll_no_flange.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/L_wrist_roll_link.STL" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -820,12 +820,12 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/L_wrist_roll_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/L_wrist_roll_link.STL" />
       </geometry>
     </collision>
   </link>
   <joint name="L_wrist_roll_joint" type="revolute">
-    <origin rpy="0 0 0" xyz="0 0 -0.0399515014686295" />
+    <origin rpy="0 0 0" xyz="0 0 -0.039952" />
     <parent link="L_wrist_pitch_link" />
     <child link="L_wrist_roll_link" />
     <axis xyz="1 0 0" />
@@ -839,21 +839,21 @@
     </inertial>
   </link>
   <joint name="R_arm_base_joint" type="fixed">
-    <origin rpy="-0.174532925199405 0 0" xyz="0.0 -0.114809942431709 0.0" />
+    <origin rpy="-0.17453 0 0" xyz="0.0 -0.114 0.0" />
     <parent link="torso_link" />
     <child link="R_arm_base_link" />
     <axis xyz="0 0 1" />
   </joint>
   <link name="R_shoulder_pitch_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="0.00384148 -0.046973 7.92E-06" />
-      <mass value="0.79994046" />
-      <inertia ixx="0.00053607" ixy="6.43E-06" ixz="-2.4E-07" iyy="0.00048679" iyz="-5.14E-06" izz="0.00056359" />
+      <origin rpy="0 0 0" xyz="0.0036816 -0.04298 -0.00036614" />
+      <mass value="0.8093" />
+      <inertia ixx="0.0007279" ixy="-3.311E-05" ixz="5.19E-06" iyy="0.00052558" iyz="5.54E-06" izz="0.0007702" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/R_shoulder_pitch_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/R_shoulder_pitch_link.STL" />
       </geometry>
       <material name="">
         <color rgba="0.2 0.2 0.2 1" />
@@ -862,7 +862,7 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/R_shoulder_pitch_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/R_shoulder_pitch_link.STL" />
       </geometry>
     </collision>
   </link>
@@ -871,18 +871,18 @@
     <parent link="R_arm_base_link" />
     <child link="R_shoulder_pitch_link" />
     <axis xyz="0 1 0" />
-    <limit effort="60" lower="-3.089" upper="2.565" velocity="13.61" />
+    <limit effort="60" lower="-3.193" upper="2.513" velocity="13.61" />
   </joint>
   <link name="R_shoulder_roll_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="0.00374986 -0.00090026 -0.08145595" />
-      <mass value="0.95418329" />
-      <inertia ixx="0.00164607" ixy="-7.42E-06" ixz="-0.00024807" iyy="0.00173406" iyz="6.443E-05" izz="0.00083829" />
+      <origin rpy="0 0 0" xyz="0.003757 -0.00099886 -0.078358" />
+      <mass value="0.97895" />
+      <inertia ixx="0.0016268" ixy="-8.85E-06" ixz="-0.0002426" iyy="0.0017154" iyz="6.614E-05" izz="0.00085866" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/R_shoulder_roll_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/R_shoulder_roll_link.STL" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -891,7 +891,7 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/R_shoulder_roll_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/R_shoulder_roll_link.STL" />
       </geometry>
     </collision>
   </link>
@@ -900,18 +900,18 @@
     <parent link="R_shoulder_pitch_link" />
     <child link="R_shoulder_roll_link" />
     <axis xyz="1 0 0" />
-    <limit effort="60" lower="-1.884" upper="0.139" velocity="13.61" />
+    <limit effort="60" lower="-1.884" upper="0.052" velocity="13.61" />
   </joint>
   <link name="R_shoulder_yaw_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="-0.00111484 -0.00508263 -0.07767727" />
-      <mass value="0.95271279" />
-      <inertia ixx="0.00135945" ixy="2.71E-06" ixz="2.018E-05" iyy="0.00137161" iyz="-6.206E-05" izz="0.00063937" />
+      <origin rpy="0 0 0" xyz="-0.00046108 -0.0022285 -0.074261" />
+      <mass value="1.0247" />
+      <inertia ixx="0.0016271" ixy="-8.2E-07" ixz="-7.9E-07" iyy="0.0016327" iyz="-3.195E-05" izz="0.00069462" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/R_shoulder_yaw_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/R_shoulder_yaw_link.STL" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -920,12 +920,12 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/R_shoulder_yaw_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/R_shoulder_yaw_link.STL" />
       </geometry>
     </collision>
   </link>
   <joint name="R_shoulder_yaw_joint" type="revolute">
-    <origin rpy="0 0 0" xyz="0 0 -0.126750000099661" />
+    <origin rpy="0 0 0" xyz="0 0 -0.12675" />
     <parent link="R_shoulder_roll_link" />
     <child link="R_shoulder_yaw_link" />
     <axis xyz="0 0 1" />
@@ -933,14 +933,14 @@
   </joint>
   <link name="R_elbow_pitch_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="-0.00109585 -0.00301164 -0.08162983" />
-      <mass value="0.91030288" />
-      <inertia ixx="0.00150011" ixy="-7.5E-07" ixz="6.414E-05" iyy="0.00142992" iyz="0.00019571" izz="0.00073744" />
+      <origin rpy="0 0 0" xyz="-0.0010715 -0.0026085 -0.078226" />
+      <mass value="0.93434" />
+      <inertia ixx="0.0015204" ixy="1.39E-06" ixz="6.301E-05" iyy="0.0014395" iyz="0.00016893" izz="0.00076531" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/R_elbow_pitch_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/R_elbow_pitch_link.STL" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -949,12 +949,12 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/R_elbow_pitch_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/R_elbow_pitch_link.STL" />
       </geometry>
     </collision>
   </link>
   <joint name="R_elbow_pitch_joint" type="revolute">
-    <origin rpy="0 0 0" xyz="0 0 -0.0932499981849196" />
+    <origin rpy="0 0 0" xyz="0 0 -0.09325" />
     <parent link="R_shoulder_yaw_link" />
     <child link="R_elbow_pitch_link" />
     <axis xyz="0 1 0" />
@@ -962,14 +962,14 @@
   </joint>
   <link name="R_elbow_yaw_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="0.00042308 0.00819376 -0.0202823" />
-      <mass value="0.09164929" />
-      <inertia ixx="8.047E-05" ixy="1.4E-07" ixz="6.8E-07" iyy="6.686E-05" iyz="1.222E-05" izz="7.851E-05" />
+      <origin rpy="0 0 0" xyz="0.00042344 0.0081769 -0.019724" />
+      <mass value="0.091334" />
+      <inertia ixx="7.829E-05" ixy="1.4E-07" ixz="7E-07" iyy="6.589E-05" iyz="1.157E-05" izz="7.729E-05" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/R_elbow_yaw_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/R_elbow_yaw_link.STL" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -978,12 +978,12 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/R_elbow_yaw_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/R_elbow_yaw_link.STL" />
       </geometry>
     </collision>
   </link>
   <joint name="R_elbow_yaw_joint" type="revolute">
-    <origin rpy="0 0 0" xyz="0 0 -0.124250001797163" />
+    <origin rpy="0 0 0" xyz="0 0 -0.12425" />
     <parent link="R_elbow_pitch_link" />
     <child link="R_elbow_yaw_link" />
     <axis xyz="0 0 1" />
@@ -991,14 +991,14 @@
   </joint>
   <link name="R_wrist_pitch_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="0.00244378 0.00252389 -0.01940281" />
-      <mass value="0.49823595" />
-      <inertia ixx="0.00032853" ixy="3.17E-06" ixz="2.818E-05" iyy="0.00033198" iyz="-2.391E-05" izz="0.00017354" />
+      <origin rpy="0 0 0" xyz="0.00052086 0.00057828 -0.01473" />
+      <mass value="0.566" />
+      <inertia ixx="0.00056308" ixy="-1.68E-06" ixz="2.71E-06" iyy="0.00058166" iyz="1.6E-06" izz="0.00021823" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/R_wrist_pitch_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/R_wrist_pitch_link.STL" />
       </geometry>
       <material name="">
         <color rgba="0.2 0.2 0.2 1" />
@@ -1007,7 +1007,7 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/R_wrist_pitch_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/R_wrist_pitch_link.STL" />
       </geometry>
     </collision>
   </link>
@@ -1020,14 +1020,14 @@
   </joint>
   <link name="R_wrist_roll_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="0.0085537 -1.437E-05 -0.02191296" />
-      <mass value="0.04766635" />
-      <inertia ixx="2.225E-05" ixy="0" ixz="-7.71E-06" iyy="4.753E-05" iyz="0" izz="3.827E-05" />
+      <origin rpy="0 0 0" xyz="0.0090279 -0.00035851 -0.020608" />
+      <mass value="0.042938" />
+      <inertia ixx="1.803E-05" ixy="-1.3E-07" ixz="-6.43E-06" iyy="4.273E-05" iyz="-3.1E-07" izz="3.353E-05" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/visual/R_wrist_roll_no_flange.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/R_wrist_roll_link.STL" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -1036,12 +1036,12 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/R_wrist_roll_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/R_wrist_roll_link.STL" />
       </geometry>
     </collision>
   </link>
   <joint name="R_wrist_roll_joint" type="revolute">
-    <origin rpy="0 0 0" xyz="0 0 -0.0399515014686294" />
+    <origin rpy="0 0 0" xyz="0 0 -0.039952" />
     <parent link="R_wrist_pitch_link" />
     <child link="R_wrist_roll_link" />
     <axis xyz="1 0 0" />
@@ -1062,14 +1062,14 @@
   </joint>
   <link name="head_yaw_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="-0.00204647 0.00017996 -0.0311295" />
-      <mass value="0.24151544" />
-      <inertia ixx="0.00010433" ixy="2.2E-07" ixz="1.04E-06" iyy="9.811E-05" iyz="-8E-07" izz="8.868E-05" />
+      <origin rpy="0 0 0" xyz="-1.249E-05 0.00010655 -0.032126" />
+      <mass value="0.23434" />
+      <inertia ixx="0.00010978" ixy="-1.5E-07" ixz="-4E-08" iyy="9.264E-05" iyz="-6.9E-07" izz="8.194E-05" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/head_yaw_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/head_yaw_link.STL" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -1078,7 +1078,7 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/head_yaw_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/head_yaw_link.STL" />
       </geometry>
     </collision>
   </link>
@@ -1091,14 +1091,14 @@
   </joint>
   <link name="head_pitch_link">
     <inertial>
-      <origin rpy="0 0 0" xyz="0.02647525 0.00053943 0.05930006" />
-      <mass value="1.13856043" />
-      <inertia ixx="0.00517136" ixy="1.895E-05" ixz="-0.00081881" iyy="0.00598944" iyz="4.349E-05" izz="0.00326749" />
+      <origin rpy="0 0 0" xyz="0.025927 -0.0004733 0.066166" />
+      <mass value="1.2149" />
+      <inertia ixx="0.0052709" ixy="5.636E-05" ixz="-0.00095923" iyy="0.0059454" iyz="0.00010783" izz="0.0029343" />
     </inertial>
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/head_pitch_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/head_pitch_link.STL" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -1107,12 +1107,12 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/body/head_pitch_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/body_v2/head_pitch_link.STL" />
       </geometry>
     </collision>
   </link>
   <joint name="head_pitch_joint" type="revolute">
-    <origin rpy="0 0 0" xyz="0 0 0.0264999999999996" />
+    <origin rpy="0 0 0" xyz="0 0 0.0265" />
     <parent link="head_yaw_link" />
     <child link="head_pitch_link" />
     <axis xyz="0 1 0" />
@@ -1187,7 +1187,7 @@
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/dummy_hand/L_dummy_hand_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/Dummy_Hand/L_dummy_hand_link.STL" />
       </geometry>
       <material name="">
         <color rgba="0.2 0.2 0.2 1" />
@@ -1196,7 +1196,7 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/dummy_hand/L_dummy_hand_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/Dummy_Hand/L_dummy_hand_link.STL" />
       </geometry>
     </collision>
   </link>
@@ -1214,7 +1214,7 @@
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/dummy_hand/R_dummy_hand_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/Dummy_Hand/R_dummy_hand_link.STL" />
       </geometry>
       <material name="">
         <color rgba="0.2 0.2 0.2 1" />
@@ -1223,7 +1223,7 @@
     <collision>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="package://walker_c1_description/meshes/dummy_hand/R_dummy_hand_link.STL" />
+        <mesh filename="package://walker_c1_description/meshes/Dummy_Hand/R_dummy_hand_link.STL" />
       </geometry>
     </collision>
   </link>

@@ -2,9 +2,9 @@
   "robot": "walker_c1_31",
   "head": "actuated_yaw_pitch",
   "hands": "fixed_dummy_hands",
-  "source": "Walker_C1_Model_All/urdf/walker_c1_with_dummyhands.urdf",
-  "model_sha256": "9c9a1357f53a82b8c88fcb39b007e8394b88ed3854334b90e3f934cbeb0ae54e",
-  "urdf_sha256": "de0699458bea91ed1b0b45794603495d73097ac0306a6bd2f262532d23ff41d2",
+  "source": "Walker_C1_Model_All/V2/urdf/walker_c1_with_dummyhands.urdf",
+  "model_sha256": "2ff3bfc1bfd15f23f812629cf91319a23a11ff0c3de046e027f95e03b70f12dd",
+  "urdf_sha256": "b21e6aed8f08a955cb0cf50665f23ea5220d96fc12c4cb48f2462e7d34c7a005",
   "joint_names": [
     "L_hip_pitch_joint",
     "L_hip_roll_joint",
@@ -41,8 +41,8 @@
   "joint_limits": {
     "L_hip_pitch_joint": {
       "effort": "210",
-      "lower": "-2.98",
-      "upper": "2.53",
+      "lower": "-2.949",
+      "upper": "2.338",
       "velocity": "10.47"
     },
     "L_hip_roll_joint": {
@@ -59,8 +59,8 @@
     },
     "L_knee_pitch_joint": {
       "effort": "210",
-      "lower": "0.08",
-      "upper": "2.478",
+      "lower": "0.0",
+      "upper": "2.583",
       "velocity": "10.47"
     },
     "L_ankle_pitch_joint": {
@@ -77,8 +77,8 @@
     },
     "R_hip_pitch_joint": {
       "effort": "210",
-      "lower": "-2.98",
-      "upper": "2.53",
+      "lower": "-2.949",
+      "upper": "2.338",
       "velocity": "10.47"
     },
     "R_hip_roll_joint": {
@@ -95,8 +95,8 @@
     },
     "R_knee_pitch_joint": {
       "effort": "210",
-      "lower": "0.08",
-      "upper": "2.478",
+      "lower": "0.0",
+      "upper": "2.583",
       "velocity": "10.47"
     },
     "R_ankle_pitch_joint": {
@@ -131,13 +131,13 @@
     },
     "L_shoulder_pitch_joint": {
       "effort": "60",
-      "lower": "-3.089",
-      "upper": "2.565",
+      "lower": "-3.193",
+      "upper": "2.513",
       "velocity": "13.61"
     },
     "L_shoulder_roll_joint": {
       "effort": "60",
-      "lower": "-0.139",
+      "lower": "-0.052",
       "upper": "1.884",
       "velocity": "13.61"
     },
@@ -173,14 +173,14 @@
     },
     "R_shoulder_pitch_joint": {
       "effort": "60",
-      "lower": "-3.089",
-      "upper": "2.565",
+      "lower": "-3.193",
+      "upper": "2.513",
       "velocity": "13.61"
     },
     "R_shoulder_roll_joint": {
       "effort": "60",
       "lower": "-1.884",
-      "upper": "0.139",
+      "upper": "0.052",
       "velocity": "13.61"
     },
     "R_shoulder_yaw_joint": {

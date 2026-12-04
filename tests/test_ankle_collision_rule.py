@@ -5,7 +5,9 @@ import itertools
 import mujoco
 import numpy as np
 import pytest
+from scipy.spatial import ConvexHull
 
+from C1_frax.paths import ASSETS
 from C1_frax.v8.robot import Robot
 from C1_frax.v8.self_collision import CollisionModel, scan
 from C1_frax.refine_routing import collision_groups, movable_submodel, submodel
@@ -41,9 +43,25 @@ def test_simulation_foot_capsules_are_excluded_from_offline_pairs(model):
         assert np.all(m.geom_type[ids] == mujoco.mjtGeom.mjGEOM_CAPSULE)
         assert m.geom_contype[ids].all() and m.geom_conaffinity[ids].all()
         np.testing.assert_allclose(m.geom_size[ids, 0], .0115)
+        np.testing.assert_allclose(2 * m.geom_size[ids, :2].sum(axis=1).max(), .224)
         capsule_names.update(m.geom(int(g)).name for g in ids)
     for collision in (model, CollisionModel(robot)):
         assert capsule_names.isdisjoint(name for pair in collision.names for name in pair)
+
+
+def test_packaged_foot_hulls_match_v2_offline_geometry(model):
+    stl_triangle = np.dtype([
+        ('normal', '<f4', (3,)), ('vertices', '<f4', (3, 3)), ('attributes', '<u2'),
+    ])
+    for side, prefix in (('Left', 'L'), ('Right', 'R')):
+        path = ASSETS / 'meshes/foot_hulls' / f'{prefix}_ankle_roll_link.STL'
+        triangles = np.fromfile(path, dtype=stl_triangle, offset=84)
+        shipped = np.unique(triangles['vertices'].reshape(-1, 3), axis=0)
+        offline = model.r.sides[side]['hull']
+        np.testing.assert_allclose(np.ptp(offline[:, 0]), .24117349, atol=1e-7)
+        for points, other in ((shipped, offline), (offline, shipped)):
+            planes = ConvexHull(other).equations
+            assert np.max(points @ planes[:, :3].T + planes[:, 3]) < 1e-7
 
 
 def test_both_sides_include_all_limit_corners_and_float32_endpoints(model):

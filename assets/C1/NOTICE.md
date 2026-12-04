@@ -4,9 +4,9 @@
 ## 1、许可
 
 身体来源于 `walker_astron_description`，左右手来源于 `ubt_left_hand_v3_lite_description`、`ubt_right_hand_v3_lite_description`。这三个源 ROS 包均在各自 `package.xml` 中声明 Apache License 2.0。
-本包保留源模型的关节和动力学参数，提供整机装配、显示配色、腕部视觉派生网格、MuJoCo 场景、查看入口和参数表。
+本包以 V2 原始本体的关节和惯性参数为基础，提供整机装配、显示配色、腕部去针、脚底碰撞和 MuJoCo 场景。DH116S 手部网格和联动参数来自厂家左右手模型，交付模型按从动限位收紧了拇指驱动行程。带法兰的安装链来自雷塞整机源包，其包清单声明 Apache License 2.0 和 BSD。
 
-本次未附加 Walker / Tienkung 包的机器人专用参数或许可证，本包内容按 Apache License 2.0 分发，许可证全文见 <http://www.apache.org/licenses/LICENSE-2.0>。
+本包的 C1 整合部分按 Apache License 2.0 分发，全文见 [LICENSE](LICENSE)。现有 DH116S 厂家资料的左右手 `package.xml` 仅声明 `BSD`，未提供具体版本、版权归属和完整条款。这些信息需以厂家提供的完整许可文件为准。
 
 
 ## 2、免责与商标
@@ -20,7 +20,4 @@
 - 仓库：<https://github.com/luckylhf/Walker_C1_Model_All>
 - 整合：loong `<luckylhf@21cn.com>`（仅指向上游模型，不代表本整合包）
 
-最后更新：2026-10-23
-
-
-
+最后更新：2026-12-03

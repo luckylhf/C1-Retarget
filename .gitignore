@@ -10,15 +10,7 @@ __pycache__/
 /.local-data/
 
 # Checked-in human motion inputs
-/examples/*
-!/examples/bvh/
-!/examples/smplx/
-/examples/bvh/**
-!/examples/bvh/**/
-!/examples/bvh/**/*.bvh
-/examples/smplx/**
-!/examples/smplx/**/
-!/examples/smplx/**/*.pt
+/examples/tmp/
 
 # Local development summary
 /INTERNAL_DEVELOPMENT_SUMMARY.md

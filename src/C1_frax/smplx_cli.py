@@ -1,6 +1,7 @@
 """Optional SMPL-X entry: separate geometry environment, existing solver modes."""
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
@@ -76,10 +77,16 @@ def prepare(args, directory, timeout=None):
     for attr in ('input_fps','up_axis','units','max_frames'):
         value=getattr(args,attr,None)
         if value is not None: cmd.extend(['--'+attr.replace('_','-'),str(value)])
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    log_path = dest.with_name('smplx.log')
     try:
-        subprocess.run(_input_command(args.smplx_python,cmd),check=True,timeout=timeout)
+        with log_path.open('w') as log:
+            subprocess.run(_input_command(args.smplx_python,cmd),check=True,timeout=timeout,
+                           stdout=log, stderr=subprocess.STDOUT)
     except subprocess.CalledProcessError as exc:
-        raise MotionInputError('SMPL-X input preparation failed; see the field-specific error above') from exc
+        lines = log_path.read_text(errors='replace').strip().splitlines()
+        detail = f' {lines[-1]}' if lines else ''
+        raise MotionInputError(f'SMPL-X input preparation failed.{detail} See {log_path}') from exc
     args.smplx_prepared=str(dest);args.smplx_prepared_sha256=sha(dest)
     return dest
 
@@ -105,32 +112,42 @@ def check_input(args):
 def single_auto(args,worker_factory=None):
     """Reuse the geometry once; bound owned solver workers with the same budget."""
     from .cli import atomic_json,sha
-    from .cascade import Worker,accepted_artifact
+    from .cascade import Worker,accepted_artifact,invocation_timing,record_incomplete_attempt
     from .dispatch import pipeline_stages,use_unified
+    started, deadline = invocation_timing(args)
     out=Path(args.output).resolve();out.mkdir(parents=True,exist_ok=False)
-    started=time.monotonic();attempts=[];selected=None;status='running';preview=None
-    deadline = float('inf') if args.budget is None else started + args.budget
+    attempts=[];selected=None;status='running';preview=None
     atomic_json(out/'run.json',dict(status=status,mode='auto',source='smplx'))
     worker=None
     try:
-        prepare(args,out,timeout=args.budget)
-        worker=(worker_factory or Worker)()
+        remaining=deadline-time.monotonic()
+        if remaining>0:
+            prepare(args,out,timeout=remaining if math.isfinite(remaining) else None)
         for mode in pipeline_stages(args):
-            remaining=deadline-time.monotonic()
-            if remaining<=0: status='budget_exhausted';break
+            if time.monotonic()>=deadline: status='budget_exhausted';break
             stage=out/mode
             options=vars(args).copy();options.update(output=str(stage),input=str(Path(args.input).resolve()),mode=mode)
             options.update(reuse_initial_from=None,require_initial_reuse=False,legacy_frax=getattr(args,'profile',None) in ('fast','refine'),unified_repair=use_unified(args))
-            result=worker.run(dict(input=str(args.input),input_sha256=sha(args.input),log=str(out/(mode+'.log')),arguments=options),remaining)
+            job=dict(input=str(args.input),input_sha256=sha(args.input),log=str(out/(mode+'.log')),arguments=options)
+            remaining=deadline-time.monotonic()
+            if remaining<=0: status='budget_exhausted';break
+            if worker is None:
+                worker=(worker_factory or Worker)()
+            result=worker.run(job,remaining)
             attempts.append(dict(mode=mode,**result))
+            if result['status']=='timeout':
+                record_incomplete_attempt(stage, attempts[-1])
+                status='budget_exhausted';break
             artifact=accepted_artifact(stage,result)
             if artifact:
                 selected=mode;status=result['quality'];preview=mode;break
             if result['status']=='complete': preview=mode
             if result['status']=='input_error': status='input_error';break
-            if result['status']=='timeout': status='budget_exhausted';break
         if status=='running':
             status=next((a['quality'] for a in reversed(attempts) if a.get('status')=='complete'), 'failed')
+    except subprocess.TimeoutExpired:
+        status='budget_exhausted'
+        (out/'input'/'human.npz').unlink(missing_ok=True)
     except BaseException as exc:
         atomic_json(out/'run.json',dict(status='failed',error=repr(exc),mode='auto',source='smplx'))
         raise

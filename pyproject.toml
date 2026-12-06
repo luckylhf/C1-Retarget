@@ -17,7 +17,6 @@ preview = ["imageio", "imageio-ffmpeg", "pillow"]
 
 [project.scripts]
 C1_frax = "C1_frax.cli:main"
-C1_frax_pool = "C1_frax.memory_pool_batch:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

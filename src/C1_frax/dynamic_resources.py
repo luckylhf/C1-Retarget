@@ -46,10 +46,15 @@ class CpuAdmission:
         own={pid:v for pid in set(pids) if pid and (v:=self.read_process(pid)) is not None}
         if self.previous is not None:
             total=busy=0
+            busy_fraction_by_cpu={}
             for cpu,(ticks,idle) in current.items():
                 if cpu not in self.previous:continue
                 dt=ticks-self.previous[cpu][0];di=idle-self.previous[cpu][1]
-                if dt>0:total+=dt;busy+=max(0,min(dt,dt-di))
+                if dt>0:
+                    cpu_busy=max(0,min(dt,dt-di))
+                    total+=dt
+                    busy+=cpu_busy
+                    busy_fraction_by_cpu[cpu]=cpu_busy/dt
             ours=sum(max(0,value[1]-self.previous_process[pid][1]) for pid,value in own.items()
                      if pid in self.previous_process and value[0]==self.previous_process[pid][0])
             if total>0:
@@ -60,7 +65,8 @@ class CpuAdmission:
                 self.target=max(0,min(self.ceiling,int(math.floor(capacity-self.external+.5))))
                 self.data=dict(ready=True,target_workers=self.target,reason='measured_cpu_demand',
                     busy_percent=100*busy/total,external_cpu_equivalents=self.external,
-                    own_cpu_equivalents=max(0.,busy_cores-external),sample_interval_s=now-self.last)
+                    own_cpu_equivalents=max(0.,busy_cores-external),sample_interval_s=now-self.last,
+                    busy_fraction_by_cpu=busy_fraction_by_cpu)
         self.previous=current;self.previous_process=own;self.last=now
         return self.target
 

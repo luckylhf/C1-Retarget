@@ -2,11 +2,17 @@
 
 ## BVH
 
-`--source` 可选 `lafan`、`soma`、`mocap` 或 `auto`。单位用 `--bvh-units cm|m|mm`，位置通道约定用 `--bvh-translations absolute|offset`。默认 `cm/absolute`。使用其他约定时显式指定。默认脚接触 v2 可改用 v1 做同输入对照。
+`--source` 可选 `lafan`、`soma`、`mocap` 或 `auto`，按人体骨架约定选择。`--bvh-units` 默认 `cm`，也接受 `m` 或 `mm`。`--bvh-translations` 默认 `absolute`，位置通道值替换对应轴的 `OFFSET`。选择 `offset` 时，位置通道值叠加到 `OFFSET`。单位和位置通道约定按源数据指定。脚接触默认 `v2`，可用 `--foot-contact v1` 对照。
 
 `--source auto` 会把 100STYLE 的 XSens 骨架识别为 `mocap`，也可以显式指定 `--source mocap`。转换时按 XSens 静止姿态约定建立手掌和前臂横轴，速度审查与断点检测使用同一套关节映射。双侧标定方法记录在 `motion.json` 的 `source_calibration`。
 
-使用 LaFAN 或 SOMA 时，准备相应的 `lafan1_surfaces.json` 或 `soma_surfaces.json`，将 `C1_FRAX_SOURCE_GEOMETRY` 指向文件所在目录。发行包中的对应输入要依赖这个目录。 [几何来源与配置](../src/C1_frax/v8/reference/SOURCE_GEOMETRY.md)
+### LaFAN 和 SOMA 人体参考几何
+
+LaFAN 使用 `lafan1_surfaces.json`，需要 `bones`、`semantic_bones` 和 `feet`。SOMA 使用 `soma_surfaces.json`，需要 `bones` 和 `semantic_bones`。这些表由原始人体模型提取，使用 Git 源码或安装包时均需单独准备。复用已有参考表时，按 C1 的字段要求核对。
+
+C1 默认查找包内的 `v8/reference/`，源码工作区对应 `src/C1_frax/v8/reference/`。参考表放在其他目录时，设置 `C1_FRAX_SOURCE_GEOMETRY` 为 JSON 所在目录。显式设置的目录优先。 [几何来源与配置](../src/C1_frax/v8/reference/SOURCE_GEOMETRY.md)
+
+## 输入审查
 
 BVH 和 SMPL-X 在重采样前检查整条原生序列，在输出采样网格上再查一遍。邻域跳变使用 4 倍步幅及 0.65 m/s、120°/s 的工程去噪底线。50 Hz 下这两个底线相当于每帧约 1.3 cm 和 2.4°。原生跳变与处置写在 `motion.source_review.json` 的 `events`。50 Hz 复检将邻域证据和对应的已检查原生帧对照。确认由重采样引入的跳变时，固定两端并以原生帧重建。无法重建的异常会阻止训练导出。处置记录保存在 `resampled`，包含采样帧号和对应原帧号。
 
@@ -31,32 +37,56 @@ BVH 和 SMPL-X 在重采样前检查整条原生序列，在输出采样网格�
 
 ## SMPL-X
 
-用 `--source smplx`。SMPL-X 人体几何由独立解释器准备，之后交给 C1_frax 求解。本机可复用已有的 SMPL-X 环境和模型权重：
+使用 `--source smplx`。`auto` 会将 `.npz`、`.pt` 和 `.pkl` 交给 SMPL-X 读取器，文件内容须为单人的连续人体参数。最少 3 帧，姿态使用弧度轴角，平移使用米。分字段输入需要根朝向 `global_orient` 或 `root_orient`（`T×3`）、`body_pose` 或 `pose_body`（`T×63`），以及 `transl`、`trans` 或 `translations`（`T×3`）。也可用 `T×66` 或 `T×165` 的 `poses` 提供姿态，并单独提供平移。`T` 为帧数。
 
-- `.venv/smplx-env` 可软链接到含 PyTorch 和 SMPL-X 的 Python 环境。启动器默认使用其中的 `bin/python`。
-- `.venv/smplx-models` 可软链接到模型父目录。模型文件放在其 `smplx/` 下，例如 `smplx/SMPLX_NEUTRAL.npz`。
+人体几何在含 PyTorch、SMPL-X、NumPy 和 SciPy 的 Python 子进程中准备。用 `--smplx-python` 或 `SMPLX_PYTHON` 指定解释器，用 `--body-models` 或 `SMPLX_MODEL_DIR` 指定包含 `smplx/` 的模型父目录，例如其中有 `smplx/SMPLX_NEUTRAL.npz`。源码目录的 `./C1_frax` 启动器可从 `.venv/smplx-env` 和 `.venv/smplx-models` 软链接查找默认值。用已安装的 `C1_frax` 命令时，使用上述参数或环境变量配置路径。
 
-也可通过 `SMPLX_PYTHON`、`SMPLX_MODEL_DIR` 设置默认值，或在命令中显式传入 `--smplx-python`、`--body-models`。输入缺少坐标系或帧率时，用 `--up-axis` 或 `--input-fps` 补齐。
+通用文件缺少帧率、上轴或单位元数据时，用实际值填写 `--input-fps`、`--up-axis` 或 `--units m`。GVHMR 的 `smpl_params_global` 使用 Y-up 和米的约定，帧率缺失时仍需提供。支持 `check-input` 先核对容器、字段及元数据。该命令只校验人体参数，模型和实际支撑证据在转换时检查。以下通用示例假设输入为 30 Hz、Y 轴向上、平移单位为米。
 
 ```sh
-C1_frax convert /path/to/input.pt outputs/smplx_preview \
-  --source smplx --mode fast --input-fps 30 --grounding contact \
+C1_frax check-input /path/to/human.npz --input-fps 30 --up-axis y --units m
+C1_frax convert /path/to/human.npz outputs/smplx_preview \
+  --source smplx --mode fast --input-fps 30 --up-axis y --units m \
+  --body-models /path/to/body_models
+```
+
+`--grounding` 默认 `off`。需要校正 GVHMR 视频动作的共同垂直漂移时，可用 `--grounding contact`。该选项要求输入有 `static_confidence` 或 GVHMR 静止分数，并且有足够的低脚支撑观测。缺少证据时转换会报错。以下使用随仓库提供且带相应数据的 GBTC 示例。
+
+```sh
+C1_frax convert examples/smplx/gbtc/gbtc.pt outputs/gbtc_refine \
+  --source smplx --input-fps 30 --grounding contact \
   --body-models /path/to/body_models
 ```
 
 ## 机器人模型与接触
 
-源码包的模型在 `assets/C1`，包含可视 STL、碰撞几何及模型配置。安装后用 `C1_FRAX_ASSETS` 指向匹配资产目录。`refine` 可用 `--scene` 提供机器人导出坐标系下的实测轴对齐箱体。存在 GVHMR 静止分数时，`--grounding contact` 先用高置信、位置较低的脚估计共同的高度漂移。最终足部接触仍由脚跟和脚尖相对地面的高度、速度、稳定帧数和脚锚位移推断，输出全脚掌、脚尖、脚跟或摆动。可信身体支撑根据固定、滚动或滑动相位分别约束。腾空和未确认的抬高支撑进入高度保护。
+源码包的模型在 `assets/C1`，包含可视 STL、碰撞几何及模型配置。安装后用 `C1_FRAX_ASSETS` 指向匹配资产目录。足部接触由脚跟和脚尖相对地面的高度、速度、稳定帧数和脚锚位移推断，输出全脚掌、脚尖、脚跟或摆动。可信身体支撑根据固定、滚动或滑动相位分别约束。腾空和未确认的抬高支撑进入高度保护。
+
+### 场景盒体
+
+单条精修可用 `C1_frax convert input.bvh outputs/refine --mode refine --scene scene.json` 读入实测轴对齐盒体。使用机器人导出坐标系，Z 轴向上，单位为米。`provenance` 填测量来源。每个盒体使用唯一 `id`，`center_m` 为三轴中心，`half_size_m` 为各轴正的半长。
+
+```json
+{
+  "frame": "robot_export_world_z_up_metres",
+  "provenance": "现场测量记录",
+  "boxes": [
+    {"id": "platform", "center_m": [1.0, 0.0, 0.15], "half_size_m": [0.4, 0.3, 0.15]}
+  ]
+}
+```
 
 ## 输出
 
 | 文件 | 用途 |
 |---|---|
-| `motion.npz` | 50 Hz 根部位置、姿态和 31 轴轨迹，优先用于回放和交换 |
+| `motion.npz` | 50 Hz 回放轨迹。`root_pos` 为根部位置，`root_rot` 为 `xyzw` 四元数，`dof_pos` 为 31 列关节位置。 |
 | `motion.pkl` | 同一条轨迹的 PKL 格式，供本地工具读取。只加载自己生成或可信来源的文件。 |
 | `source_time_s`、`source_frame_float` | `motion.npz` 中的源时间和原生帧号。存在独立时间适配记录时另存 `motion.time_map.npz`。 |
 | `motion.source_review.json` | 原生输入与重采样的审查、修复及待复核位置 |
 | `motion.stage_*.npz`、`motion.full_chain.json` | 初解、落地及触发时的保护式 Frax 各阶段 |
-| `repair.json` | 局部候选的执行顺序和采纳结果。B、C 的 V8 段另见 `cascade_segments.json`。 |
+| `repair.json` | 运行专项精修时记录局部候选的执行顺序和采纳结果。B、C 的 V8 段另见 `cascade_segments.json`。 |
 | `pipeline.md`、`quality.json`、`run.json` | 可读处理报告、独立终验和运行记录 |
-| `training.npz` | `refine` 完全通过或仅带姿态备注通过时生成的训练轨迹，包含 `quality_status` 和 `pose_notes` |
+| `training.npz` | 精修得到 `accepted` 或 `accepted_with_notes` 时导出的 50 Hz 轨迹，包含 `quality_status` 和 `pose_notes`。`joint_pos` 为 31 列关节位置，`body_pos_w` 为 `(T, 1, 3)` 的根部位置，`body_quat_w` 为 `(T, 1, 4)` 的 `wxyz` 四元数。`body_names` 只含 `base_link`。 |
+
+两种 NPZ 的关节列均按 `joint_names` 读取。新任务默认 Refine A。显式选择 `--mode fast` 会生成供回放的 `motion.npz`，训练文件由通过验收的精修任务导出。 [验收状态与排查](VALIDATION.md#按验收状态处理)

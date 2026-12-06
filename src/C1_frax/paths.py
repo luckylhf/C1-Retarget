@@ -14,10 +14,14 @@ def is_runtime_asset(relative):
     )
 
 
-def asset_fingerprints(root=None):
+def asset_fingerprints(root=None, *, digest=None):
     root = ASSETS if root is None else Path(root)
+    if digest is None:
+        def digest(path):
+            with path.open('rb') as stream:
+                return hashlib.file_digest(stream, 'sha256').hexdigest()
     return {
-        path.relative_to(root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        path.relative_to(root).as_posix(): digest(path)
         for path in sorted(root.rglob("*"))
         if path.is_file() and is_runtime_asset(path.relative_to(root))
     }

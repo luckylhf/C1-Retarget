@@ -349,10 +349,11 @@ def convert(bvh,output,source='auto',model=DEFAULT_MODEL,fps=None,config=None,ma
                 diagnostics[f'{side}_{name}'] = values[name]
     np.savez_compressed(output.with_suffix('.diagnostics.npz'),**diagnostics)
     from ..identity import CONVERTER_RELEASE,SOLVER_POLICY
+    repair_requested = profile != 'fast' or repair_budget is not None or repair_modules is not None or repair_plan_only
     meta={'profile':profile,'converter_version':8,'generation_mode':'frax_v8_from_original_bvh' if initial_solver is not None else 'v8_reference_from_original_bvh','pose_solver':'frax_diff_ik' if initial_solver is not None else 'v8_trf','converter_release':CONVERTER_RELEASE,'solver_policy':SOLVER_POLICY,
         'input':str(Path(bvh).resolve()),'input_sha256':sha(bvh),'source_type':t['source_type'],
         'bvh_input_convention':None if source=='smplx' else dict(units=bvh_units,translations=bvh_translations),
-        'support_solver_execution':dict(executed=bool(refine or v8_refine),scope='v8_support_postprocess',status='executed' if refine or v8_refine else 'not_run',window_repairs='repair.json' if unified_repair else None),
+        'support_solver_execution':dict(executed=bool(refine or v8_refine),scope='v8_support_postprocess',status='executed' if refine or v8_refine else 'not_run',window_repairs='repair.json' if unified_repair and repair_requested else None),
         'input_frames':motion.input_frames,'input_fps':motion.input_fps,'output_frames':len(x),'output_fps':motion.fps,
         'model':robot.path,'model_sha256':sha(robot.path),'viewer_urdf':DEFAULT_URDF,'viewer_urdf_sha256':sha(DEFAULT_URDF),
         'joint_names':robot.names,'quat_order':'xyzw','units':'metres/radians','cpu_only':True,
@@ -414,6 +415,8 @@ def convert(bvh,output,source='auto',model=DEFAULT_MODEL,fps=None,config=None,ma
     if unified_repair:
         if refine or (initial_solver is None and not v8_refine):
             raise ValueError('Unified repair requires a completed initial trajectory')
+        if not repair_requested:
+            return finish_refine(meta)
         if profile in ('fast','refine'):
             from ..refine_pipeline import repair_output
             legacy_v8 = v8_refine or legacy_seed or v8_resume

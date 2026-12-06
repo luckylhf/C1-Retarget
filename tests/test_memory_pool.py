@@ -1,15 +1,16 @@
 import hashlib
 import argparse
 from collections import deque
+from contextlib import nullcontext
 import json
 from pathlib import Path
+import sys
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
-from C1_frax import memory_pool, memory_pool_batch, refine_resume
-from C1_frax.cli import add_repair_budget_option
+from C1_frax import cli, memory_pool, memory_pool_batch, paths, refine_resume, resources
 from C1_frax.dynamic_resources import CpuAdmission
 from C1_frax.memory_pool import BASE, DANGER, GIB, MIB, JointPool, Lease, Pool, requested_total
 from C1_frax.memory_pool_batch import grant_request, reply_workspace
@@ -18,7 +19,7 @@ from C1_frax.refine_checkpoint import write
 
 def test_refine_budget_option_has_default_and_unlimited_modes():
     parser=argparse.ArgumentParser()
-    add_repair_budget_option(parser)
+    cli.add_repair_budget_option(parser)
     assert parser.parse_args([]).repair_budget is None
     assert parser.parse_args(['--repair-budget','unlimited']).repair_budget=='unlimited'
     assert parser.parse_args(['--repair-budget','12.5']).repair_budget == 12.5
@@ -38,6 +39,27 @@ def test_shared_grants_do_not_double_count_resident_memory():
     assert pool.remaining(snapshot, [lease])[0] == 9*GIB
     assert lease.return_unused() == GIB
     assert lease.grant == BASE+GIB
+
+
+@pytest.mark.parametrize(('limiting_resource', 'floor'), [
+    ('available', 12*GIB),
+    ('cgroup_headroom', GIB),
+])
+def test_startup_requires_a_complete_order_for_active_and_candidate_workers(limiting_resource, floor):
+    pool = Pool()
+    running = Lease(grant=4*GIB, resident=2*GIB, remaining_peak=10*GIB)
+    candidate = Lease(grant=0, remaining_peak=5*GIB)
+    snapshot = dict(available=32*GIB, cgroup_headroom=32*GIB)
+    snapshot[limiting_resource] = floor + 7*GIB
+
+    # The immediate startup grant and the candidate's next growth both fit.
+    # Once the candidate finishes, the running job still cannot reach its peak.
+    assert pool.allows(snapshot, [running], BASE, start=True)
+    assert not pool.safe_after(snapshot, [running], candidate, BASE, start=True)
+
+    snapshot[limiting_resource] += GIB
+    assert pool.safe_after(snapshot, [running], candidate, BASE, start=True)
+    assert (running.grant, candidate.grant) == (4*GIB, 0)
 
 
 def test_shared_pool_uses_distinct_restart_and_startup_watermarks():
@@ -62,12 +84,39 @@ def test_shared_pool_uses_distinct_restart_and_startup_watermarks():
     ('refine', (8., 10., 12.)),
 ])
 def test_pool_cli_applies_mode_memory_defaults(monkeypatch, mode, watermarks):
-    monkeypatch.setattr(memory_pool_batch.sys, 'argv',
-                        ['C1_frax_pool', 'manifest.json', 'outputs', '--mode', mode])
+    monkeypatch.setattr(sys, 'argv',
+                        ['C1_frax', 'batch', 'manifest.json', 'outputs', '--mode', mode])
     run = Mock(return_value=('complete', {}))
     monkeypatch.setattr(memory_pool_batch, 'run', run)
-    memory_pool_batch.main()
+    monkeypatch.setattr(resources, 'contain_linux', lambda args: None)
+    cli.main()
     assert run.call_args.args[0].memory_watermarks == watermarks
+
+
+@pytest.mark.parametrize('human_source', ['smplx', 'auto'])
+def test_mixed_pool_jobs_receive_source_specific_input_options(tmp_path, human_source):
+    bvh = tmp_path / 'motion.bvh'
+    bvh.write_text('Frames: 3\nFrame Time: 0.02\n')
+    human = tmp_path / 'motion.npz'
+    human.write_bytes(b'human input')
+    rows = [dict(id='bvh', source='mocap', input=str(bvh), input_sha256=memory_pool_batch.sha(bvh)),
+            dict(id='human', source=human_source, input=str(human), input_sha256=memory_pool_batch.sha(human))]
+    smplx_options = dict(grounding='contact', input_fps=30.0, up_axis='y', units='m',
+                         smplx_python='smplx-python', body_models='/body_models')
+    bvh_options = dict(bvh_units='mm', bvh_translations='offset')
+    options = dict(bvh_options, **smplx_options, foot_contact='v1')
+    bvh_job, smplx_job = memory_pool_batch.prepare(SimpleNamespace(mode='refine', audit_workers=1), rows, options)
+
+    bvh_args = memory_pool_batch.arguments(bvh_job)
+    smplx_args = memory_pool_batch.arguments(smplx_job)
+    assert bvh_args['source'] == 'mocap'
+    assert smplx_args['source'] == 'smplx'
+    assert {name: bvh_args[name] for name in bvh_options} == bvh_options
+    assert {name: smplx_args[name] for name in smplx_options} == smplx_options
+    assert smplx_options.keys().isdisjoint(bvh_args)
+    assert bvh_options.keys().isdisjoint(smplx_args)
+    assert bvh_args['foot_contact'] == smplx_args['foot_contact'] == 'v1'
+    assert options == dict(bvh_options, **smplx_options, foot_contact='v1')
 
 
 def test_compiler_queue_and_memory_wait_are_distinct():
@@ -124,10 +173,11 @@ def simulated_fast_pool(monkeypatch, tmp_path):
 
     monkeypatch.setattr(batch, 'mp', SimpleNamespace(get_context=lambda _: SimpleNamespace(
         Process=make_process, Pipe=make_pipe)))
+    monkeypatch.setattr(batch, 'stop_worker_group', lambda process, sig: None)
     monkeypatch.setattr(batch, 'pressure_high', lambda: False)
     monkeypatch.setattr(batch, 'publications', lambda folder, job, **options: dict(status='review'))
 
-    def run(available, advance, *, cpus=1, resident=2*GIB, cpu_limit=None, keys=('a', 'b')):
+    def run(available, advance, *, cpus=1, resident=2*GIB, cpu_limit=None, keys=('a', 'b'), profile='fast'):
         def tick(*args, **kwargs):
             nonlocal clock
             clock += 1
@@ -140,6 +190,8 @@ def simulated_fast_pool(monkeypatch, tmp_path):
                     if advance(process, pipe.inbox):
                         pipe.inbox.append(dict(result='returned'))
                         process.job = None
+                        if profile == 'refine':
+                            process.exitcode = 0
 
         def memory():
             live = [p for p, _ in processes.values() if p.is_alive()]
@@ -155,8 +207,9 @@ def simulated_fast_pool(monkeypatch, tmp_path):
         monkeypatch.setattr(batch, 'tree_pss', lambda _: resident)
         monkeypatch.setattr(batch, 'CpuAdmission', lambda *args: SimpleNamespace(
             sample=lambda _: cpu_limit(clock) if cpu_limit else cpus, report=dict))
-        jobs = [dict(key=key, frames=50, profile='fast', source='bvh') for key in keys]
-        state, completed = batch.schedule(jobs, tmp_path, 1, cpus, memory(), (2*GIB,)*3)
+        jobs = [dict(key=key, frames=50, profile=profile, source='bvh') for key in keys]
+        watermarks = (2*GIB,)*3 if profile == 'fast' else (DANGER, memory_pool.RECOVER, memory_pool.START)
+        state, completed = batch.schedule(jobs, tmp_path, 1, cpus, memory(), watermarks)
         assert state == 'complete'
         assert {key: info['status'] for key, info in completed.items()} == dict.fromkeys(keys, 'review')
         status = batch.read(tmp_path/'status.json')
@@ -165,6 +218,23 @@ def simulated_fast_pool(monkeypatch, tmp_path):
         return status, events
 
     return run
+
+
+def test_host_psi_alone_does_not_freeze_a_feasible_cold_refine_grant(monkeypatch, simulated_fast_pool):
+    pressure = Mock(return_value=True)
+    monkeypatch.setattr(memory_pool_batch, 'pressure_high', pressure)
+
+    def advance(process, inbox):
+        if process.age == 1:
+            inbox.append(dict(request=dict(phase='waiting_compile', pss_bytes=BASE, compile_possible=True)))
+        return process.age == 3
+
+    _, events = simulated_fast_pool(lambda clock, live: 20*GIB, advance,
+                                   resident=BASE, keys=('a',), profile='refine')
+    pressure.assert_not_called()
+    assert not any(event['event'] == 'freeze' for event in events)
+    compile_grant, = [event for event in events if event['event'] == 'grant' and event['phase'] == 'waiting_compile']
+    assert compile_grant['bytes'] > 0
 
 
 @pytest.mark.parametrize('condition', ['roomy', 'pressure', 'startup_tight'])
@@ -477,7 +547,8 @@ def test_batch_simulates_priority_pressure_recovery_and_crash(monkeypatch, tmp_p
     assert completed['a']['status'] == 'failed' and completed['b']['status'] == 'review'
     assert replies['a'] == [(1, 'grant'), (2, ()), (4, ()), (5, ()), (7, ()), (8, ()), (9, (4,))]
     assert replies['b'] == [(4, (4,)), (10, (0,))]
-    killpg.assert_called_once_with(processes['a'].pid, batch.signal.SIGKILL)
+    assert [signal.args for signal in killpg.call_args_list] == [
+        (processes[key].pid, batch.signal.SIGKILL) for key in ('a', 'b')]
 
     events = [json.loads(line) for line in (tmp_path/'memory_events.jsonl').read_text().splitlines()]
     starts = [(ev['key'], ev['cpu'], ev['time']) for ev in events if ev['event']=='worker_start']
@@ -515,3 +586,135 @@ def test_pool_resume_checks_c1_identity_and_artifacts(tmp_path):
     (base/'motion.pkl').write_bytes(b'other')
     with pytest.raises(ValueError, match='Fixed Frax reference hash changed'):
         refine_resume.verify(tmp_path, identity)
+
+
+def test_pool_budget_counts_preparation_and_resource_wait_without_changing_resume_spec(monkeypatch, tmp_path, capsys):
+    batch = memory_pool_batch
+    clock = 0.
+    sleeps = []
+    memory = dict(total=32*GIB, available=7*GIB, cgroup_headroom=32*GIB)
+    manifest = tmp_path / 'manifest.json'
+    manifest.write_text(json.dumps(dict(cases=[dict(id='a', input='a.bvh', source='mocap', input_sha256='unused')])))
+    output = tmp_path / 'output'
+
+    def prepare(_args, _rows, _options, *, deadline):
+        nonlocal clock
+        clock = min(clock + 8.8, deadline)
+        batch.check_preflight_deadline(deadline)
+        return [dict(key='a', input='a.bvh', frames=50, profile='refine')]
+
+    def sleep(duration):
+        nonlocal clock
+        sleeps.append(duration)
+        clock += duration
+
+    start = Mock(side_effect=AssertionError('worker should not start without available memory'))
+    monkeypatch.setattr(batch, 'time', SimpleNamespace(monotonic=lambda: clock, time=lambda: clock, sleep=sleep))
+    monkeypatch.setattr(batch, 'mp', SimpleNamespace(get_context=lambda _: SimpleNamespace(Process=start)))
+    monkeypatch.setattr(batch, 'prepare', prepare)
+    monkeypatch.setattr(batch, 'conversion_options', lambda _: {'repair_budget': 'unlimited'})
+    monkeypatch.setattr(batch, 'pressure_high', lambda: False)
+    monkeypatch.setattr(paths, 'asset_fingerprints', lambda **_: {})
+    monkeypatch.setattr(resources, 'batch_lock', nullcontext)
+    monkeypatch.setattr(resources, 'memory', lambda: memory)
+    monkeypatch.setattr(resources, 'cpu_count', lambda: 1)
+    monkeypatch.setattr(resources, 'cpu_groups', lambda: [[0]])
+    args = SimpleNamespace(manifest=manifest, output=output, memory_watermarks=(8., 10., 12.),
+                           mode='refine', resume=False, ramp=2., workers='1', budget=9.)
+
+    assert batch.run(args) == ('budget_exhausted', {})
+    spec = (output / 'pool_batch.json').read_bytes()
+    status = batch.read(output / 'status.json')
+    assert status['pending'] == ['a'] and status['running'] == {}
+    assert status['elapsed_s'] == status['budget_s'] == 9.
+    assert sleeps == pytest.approx([.2])
+    assert 'Waiting for memory' in capsys.readouterr().out
+
+    args.resume = True
+    args.budget = 1.
+    assert batch.run(args) == ('budget_exhausted', {})
+    assert (output / 'pool_batch.json').read_bytes() == spec
+    status = batch.read(output / 'status.json')
+    assert status['elapsed_s'] == status['budget_s'] == 1.
+    assert status['phase'] == 'preparing' and status['unfinished'] == {'a': {'status': 'not_started'}}
+    assert sleeps == pytest.approx([.2])
+    start.assert_not_called()
+
+
+@pytest.mark.parametrize(('deadline', 'final_state'), [(.2, 'budget_exhausted'), (None, 'interrupted')])
+def test_pool_stop_collects_publication_committed_before_worker_notification(monkeypatch, tmp_path, deadline, final_state):
+    batch = memory_pool_batch
+    clock = 0.
+    folders = []
+    memory = dict(total=32*GIB, available=32*GIB, cgroup_headroom=32*GIB)
+    process = SimpleNamespace(pid=100, is_alive=lambda: True, start=Mock())
+    pipe = SimpleNamespace(poll=lambda: False, close=Mock())
+    closed = Mock(return_value=set())
+
+    def make_process(*, target, args):
+        folders.append(args[2])
+        return process
+
+    def wait_to_stop(_connections, *, timeout):
+        nonlocal clock
+        clock += timeout
+        folders[0].mkdir()
+        if deadline is None:
+            batch.signal.raise_signal(batch.signal.SIGINT)
+
+    def publication(folder, _job, **_options):
+        if folder.is_dir():
+            return dict(status='accepted', folder=str(folder), training=True, training_sha256='verified',
+                        fingerprint='verified', pose_notes=[])
+        return None
+
+    monkeypatch.setattr(batch, 'time', SimpleNamespace(monotonic=lambda: clock, time=lambda: clock,
+                                                      time_ns=lambda: int(clock * 1e9)))
+    monkeypatch.setattr(batch, 'mp', SimpleNamespace(get_context=lambda _: SimpleNamespace(
+        Process=make_process, Pipe=lambda: (pipe, pipe))))
+    monkeypatch.setattr(batch, 'wait', wait_to_stop)
+    monkeypatch.setattr(batch, 'close_many', closed)
+    monkeypatch.setattr(batch, 'publications', publication)
+    monkeypatch.setattr(batch, 'pressure_high', lambda: False)
+    monkeypatch.setattr(batch, 'CpuAdmission', lambda *args: SimpleNamespace(sample=lambda _: 1, report=dict))
+    monkeypatch.setattr(resources, 'memory', lambda: memory)
+    monkeypatch.setattr(resources, 'cpu_count', lambda: 1)
+    monkeypatch.setattr(resources, 'cpu_groups', lambda: [[0]])
+
+    jobs = [dict(key=key, input=key+'.bvh', input_sha256=key, frames=50, profile='refine') for key in ('a', 'b')]
+    state, completed = batch.schedule(jobs, tmp_path, 2., 1, memory, run_started=0., deadline=deadline)
+
+    assert state == final_state
+    assert completed.keys() == {'a'}
+    status = batch.read(tmp_path / 'status.json')
+    assert status['pending'] == ['b']
+    assert status['unfinished'] == {'b': {'status': 'not_started'}}
+    accepted, = batch.read(tmp_path / 'accepted.json')['motions']
+    assert accepted['case'] == 'a' and accepted['training_sha256'] == 'verified'
+    process.start.assert_called_once()
+    closed.assert_called_once()
+
+
+def test_pool_group_shutdown_shares_grace_across_workers(monkeypatch):
+    batch = memory_pool_batch
+    clock = 0.
+    signals = []
+
+    def worker(pid, phase):
+        def join(seconds):
+            nonlocal clock
+            clock += seconds
+
+        process = SimpleNamespace(pid=pid, join=join, is_alive=lambda: False, close=Mock())
+        return dict(process=process, pipe=SimpleNamespace(close=Mock()), phase=phase, request=None)
+
+    monkeypatch.setattr(batch, 'time', SimpleNamespace(monotonic=lambda: clock))
+    monkeypatch.setattr(batch, 'stop_worker_group', lambda process, sig: signals.append((clock, process.pid, sig)))
+    exporting, repairing = worker(101, 'export'), worker(102, 'local_repair')
+
+    assert batch.close_many([exporting, repairing]) == set()
+    assert signals == [(0., 102, batch.signal.SIGTERM), (.25, 101, batch.signal.SIGTERM),
+                       (1.25, 101, batch.signal.SIGKILL), (1.25, 102, batch.signal.SIGKILL)]
+    assert clock == 2.25
+    exporting['pipe'].close.assert_called_once()
+    repairing['process'].close.assert_called_once()

@@ -7,9 +7,10 @@ import json
 import math
 import os
 from pathlib import Path
+import sys
 import time
 
-from .contract import (DEFAULT_FOOT_CONTACT, DEFAULT_REFINE_FLOW, DEFAULT_REFINE_SECONDS_PER_FRAME, REFINE_FLOWS,
+from .contract import (DEFAULT_FOOT_CONTACT, DEFAULT_REFINE_FLOW, REFINE_FLOWS,
                        UNLIMITED_REPAIR_BUDGET, uses_original_frax)
 
 
@@ -28,8 +29,64 @@ def _repair_budget_arg(value):
 
 def add_repair_budget_option(parser):
     parser.add_argument('--repair-budget', type=_repair_budget_arg, metavar='SECONDS|unlimited',
-                        help=f'Refine defaults to {DEFAULT_REFINE_SECONDS_PER_FRAME} seconds per 50 Hz input frame '
-                             'for middle refine; use unlimited to remove the stage budget and specialist candidate deadlines')
+                        help='Middle refine budget in seconds. New Refine runs default to unlimited, '
+                             'including specialist candidate deadlines')
+
+
+def add_mode_option(parser):
+    parser.add_argument('--mode', choices=('fast', 'refine'),
+                        help='Default for new runs: refine, which exports training data after acceptance. '
+                             'Use fast to produce a preview without training data.')
+
+
+def _total_budget_arg(value):
+    multipliers = {'s': 1, 'm': 60, 'h': 3600}
+    suffix = value[-1:].lower()
+    error = argparse.ArgumentTypeError('expected a positive finite duration in seconds, or with s, m or h')
+    try:
+        seconds = float(value[:-1]) * multipliers[suffix] if suffix in multipliers else float(value)
+    except ValueError:
+        raise error from None
+    if not math.isfinite(seconds) or seconds <= 0:
+        raise error
+    return seconds
+
+
+def add_total_budget_option(parser, scope):
+    parser.add_argument('--budget', type=_total_budget_arg, metavar='DURATION',
+                        help=f'Total time for this {scope}, including preparation and waiting. '
+                             'Use seconds or a duration such as 30m. Default: unlimited.')
+
+
+def add_advanced_help(parser, *groups):
+    parser.add_argument('--help-all', action='help', help='Show input, solver and advanced options')
+    if '--help-all' not in sys.argv[1:]:
+        # Suppressing help preserves parsing and removes these options from the synopsis.
+        for group in groups:
+            for action in group._group_actions:
+                action.help = argparse.SUPPRESS
+
+
+def add_input_options(parser):
+    from .smplx_cli import add_options
+    parser.add_argument('--bvh-units', choices=('cm', 'm', 'mm'), default='cm',
+                        help='BVH length units (default: cm)')
+    parser.add_argument('--bvh-translations', choices=('absolute', 'offset'), default='absolute',
+                        help='BVH position channels as absolute values or deltas from OFFSET (default: absolute)')
+    add_options(parser)
+
+
+def add_solver_options(parser):
+    parser.add_argument('--foot-contact', choices=('v1', 'v2'), default=DEFAULT_FOOT_CONTACT,
+                        help=f'Foot contact target policy (default: {DEFAULT_FOOT_CONTACT})')
+    parser.add_argument('--iterations', type=int, default=8, help='IK iterations per subsequent frame (default: 8)')
+    parser.add_argument('--initial-iterations', type=int, default=100, help='Initial IK iterations (default: 100)')
+    parser.add_argument('--allow-local-slowdown', action=argparse.BooleanOptionalAction, default=None,
+                        help='Refine defaults to local frame insertion for motor-speed violations')
+    add_repair_budget_option(parser)
+    parser.add_argument('--refine-flow', choices=REFINE_FLOWS,
+                        help=f'Refine defaults to route {DEFAULT_REFINE_FLOW}. B tests the 1.0.4 cascade '
+                             'and C tests support-phase windows.')
 
 
 def sha(path):
@@ -278,7 +335,7 @@ def single_auto(args,worker_factory=None):
     with tempfile.TemporaryDirectory(prefix='c1-frax-single-') as scratch:
         manifest=Path(scratch)/'manifest.json';atomic_json(manifest,contents)
         options=argparse.Namespace(**vars(args));options.manifest=manifest;options.single_pipeline=True
-        options.budget=getattr(args,'budget',86400.)
+        options.budget=getattr(args,'budget',None)
         if getattr(args,'profile',None) in ('fast','refine'):
             options.frax_timeout=options.v8_timeout=options.budget
         else:
@@ -329,7 +386,7 @@ _MANAGED_BATCH_DEFAULTS = dict(
     frame_memory_kib=32., ik_block_frames=128, resource_wait=0., system_reserve_mib=1024,
 )
 _MANAGED_BATCH_OPTIONS = (
-    *_MANAGED_BATCH_DEFAULTS, 'budget', 'memory_reserve_gib', 'memory_limit_gib',
+    *_MANAGED_BATCH_DEFAULTS, 'memory_reserve_gib', 'memory_limit_gib',
     'worker_peak_gib', 'worker_resident_gib', 'completion_worker_gib', 'resource_policy',
     'frax_timeout', 'repair_rounds', 'recover_from', 'recovery_pilot',
 )
@@ -347,9 +404,14 @@ def batch_uses_pool(args, parser):
         pool_resume = (args.output / 'pool_batch.json').is_file()
         if managed_resume and pool_resume and args.scheduler is None:
             parser.error('Both batch record formats exist; select the matching --scheduler')
+        if not (managed_resume or pool_resume):
+            parser.error('--resume requires an existing pool_batch.json or batch.json')
         if pool_resume and not managed_resume and (managed_options or args.scheduler == 'managed'):
-            parser.error('This directory is a shared-pool batch; resume with --scheduler pool')
+            flags = ', '.join('--' + key.replace('_', '-') for key in managed_options)
+            parser.error(f'This directory is a shared-pool batch. Incompatible options: {flags or "--scheduler managed"}')
         if managed_resume and (not pool_resume or args.scheduler != 'pool'):
+            if args.scheduler == 'pool':
+                parser.error('This directory is a managed batch. Resume with its recorded scheduler.')
             managed_options.append('resume')
 
     if args.scheduler == 'pool' and managed_options:
@@ -361,6 +423,12 @@ def batch_uses_pool(args, parser):
     if not use_pool and (args.audit_workers is not None or args.memory_watermarks is not None):
         parser.error('--audit-workers and --memory-watermarks require the shared pool')
     return use_pool
+
+
+def set_conversion_defaults(args):
+    args.mode = args.mode or 'refine'
+    if args.mode == 'refine' and args.repair_budget is None:
+        args.repair_budget = UNLIMITED_REPAIR_BUDGET
 
 
 def set_managed_batch_defaults(args):
@@ -375,82 +443,70 @@ def set_managed_batch_defaults(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Walker C1 retargeting: complete fast conversion or window-based refine")
-    refine_flow_help = (f'Default {DEFAULT_REFINE_FLOW} in refine mode. '
-                        'A combines the specialist queue with residual jitter repair. '
-                        'B tests the 1.0.4 cascade and C tests support-phase windows.')
+    from .resources import invocation_start
+    run_started = invocation_start()
+    parser = argparse.ArgumentParser(description='Walker C1 motion retargeting for training and preview')
     sub = parser.add_subparsers(dest="command", required=True)
-    conv = sub.add_parser("convert")
+    conv = sub.add_parser('convert', help='Convert one motion')
     conv.add_argument("input", type=Path)
     conv.add_argument("output", type=Path, help="New output directory; existing directories are never overwritten")
-    conv.add_argument("--source", choices=["auto", "lafan", "soma", "mocap", "smplx"], default="auto")
-    conv.add_argument("--ground-running", action="store_true",
-                      help="Declare unaided ground running to enable the human horizontal sprint review")
-    conv.add_argument('--bvh-units',choices=['cm','m','mm'],default='cm',help='BVH length units; default cm, never inferred')
-    conv.add_argument('--bvh-translations',choices=['absolute','offset'],default='absolute',help='BVH position channels: absolute values or deltas added to OFFSET')
-    conv.add_argument("--mode", choices=["fast", "refine"], default="fast")
-    conv.add_argument('--foot-contact', choices=['v1', 'v2'], default=DEFAULT_FOOT_CONTACT, help=f'Foot contact target policy (default: {DEFAULT_FOOT_CONTACT})')
+    add_mode_option(conv)
+    add_total_budget_option(conv, 'conversion')
+    conv_input = conv.add_argument_group('input format and metadata')
+    conv_input.add_argument('--source', choices=['auto', 'lafan', 'soma', 'mocap', 'smplx'], default='auto',
+                            help='Input format or source skeleton (default: auto)')
+    conv_input.add_argument('--ground-running', action='store_true',
+                            help='Declare unaided ground running to enable the human horizontal sprint review')
+    add_input_options(conv_input)
+    conv_advanced = conv.add_argument_group('advanced conversion and recovery')
+    add_solver_options(conv_advanced)
     conv.set_defaults(repair_similarity='soft')
-    conv.add_argument('--continue-from',type=Path,help='Refine only: continue a checked checkpoint into a new directory without rerunning IK')
-    conv.add_argument('--recheck-from',type=Path,help='Refine only: after code updates, verify source/model and artifacts, freshly audit, preserve motion/reference, rebuild repair queue')
-    conv.add_argument('--scene',type=Path,help='Refine only: measured scene boxes in robot export coordinates')
-    conv.add_argument('--allow-local-slowdown',action=argparse.BooleanOptionalAction,default=None,
-                      help='Refine defaults to local frame insertion for motor-speed violations; disable to preserve timing')
-    add_repair_budget_option(conv)
-    conv.add_argument('--refine-flow', choices=REFINE_FLOWS,
-                      help=refine_flow_help)
-    conv.add_argument('--budget',type=float,help='Total seconds including preparation, IK, repair and final audit (refine default: unlimited)')
-    conv.add_argument("--iterations", type=int, default=8)
-    conv.add_argument("--initial-iterations", type=int, default=100)
-    conv.add_argument("--max-frames", type=int)
+    conv_advanced.add_argument('--continue-from', type=Path, help='Refine only: continue a verified checkpoint in a new output directory')
+    conv_advanced.add_argument('--recheck-from', type=Path, help='Refine only: re-audit a verified checkpoint and rebuild the repair queue')
+    conv_advanced.add_argument('--scene', type=Path, help='Refine only: measured scene boxes in robot export coordinates')
+    conv_advanced.add_argument('--max-frames', type=int, help='Limit the initial reference length in 50 Hz frames')
     from .smplx_cli import add_options
-    add_options(conv)
+    add_advanced_help(conv, conv_input, conv_advanced)
     checking=sub.add_parser('check-input',help='Read-only validation of SMPL-X parameters; no geometry or IK')
     checking.add_argument('input',type=Path)
     add_options(checking)
     from .memory_pool_batch import add_scheduler_options, run_cli as run_pool_cli
     batching=sub.add_parser('batch',help='Run a verified manifest with the shared CPU and memory pool by default')
-    batching.add_argument('--scheduler', choices=('pool','managed'),
-                          help='Auto by default: use the shared pool or select managed for its options and older batches')
-    batching.add_argument('manifest',type=Path)
-    batching.add_argument('output',type=Path)
-    batching.add_argument('--bvh-units',choices=['cm','m','mm'],default='cm',help='BVH length units; default cm, never inferred')
-    batching.add_argument('--bvh-translations',choices=['absolute','offset'],default='absolute',help='BVH position channels: absolute values or deltas added to OFFSET')
-    batching.add_argument('--mode',choices=['fast','refine'],default='refine')
-    batching.add_argument('--foot-contact', choices=['v1', 'v2'], default=DEFAULT_FOOT_CONTACT, help=f'Foot contact target policy (default: {DEFAULT_FOOT_CONTACT})')
+    batching.add_argument('manifest', type=Path, help='JSON manifest of input motions')
+    batching.add_argument('output', type=Path, help='Batch output directory')
+    add_mode_option(batching)
+    add_total_budget_option(batching, 'batch')
+    batching.add_argument('--resume', action='store_true', help='Continue the recorded batch with a fresh total time limit')
+    batch_input = batching.add_argument_group('input format and metadata')
+    add_input_options(batch_input)
+    batch_solver = batching.add_argument_group('advanced conversion')
+    add_solver_options(batch_solver)
     batching.set_defaults(repair_similarity='soft')
-    batching.add_argument('--iterations',type=int,default=8)
-    batching.add_argument('--initial-iterations',type=int,default=100)
-    batching.add_argument('--allow-local-slowdown',action=argparse.BooleanOptionalAction,default=None,
-                          help='Refine defaults to local frame insertion for motor-speed violations')
-    add_repair_budget_option(batching)
-    batching.add_argument('--refine-flow', choices=REFINE_FLOWS,
-                          help=refine_flow_help)
-    batching.add_argument('--budget',type=float,help='Total batch seconds; stop owned workers when exhausted (refine default: unlimited)')
-    batching.add_argument('--workers',default='auto',help='Maximum worker slots; memory admission may use fewer')
-    batching.add_argument('--resource-mode',choices=['dynamic','manual'],help='Managed resource policy (default: dynamic)')
-    batching.add_argument('--memory-target-percent',type=float,help='Managed dynamic host used-memory ceiling (default: 90 percent)')
-    batching.add_argument('--memory-reserve-gib',type=float,help='Optional additional minimum host memory reserve; manual default is 10 GiB')
-    batching.add_argument('--memory-limit-gib',type=float,help='Optional lower Linux cgroup hard limit, also enables containment for one worker')
-    batching.add_argument('--disk-reserve-gib',type=float,help='Managed free disk reserve (default: 80 GiB)')
-    batching.add_argument('--worker-peak-gib',type=float,help='Managed Frax cold baseline (default: resident baseline plus 2.75 GiB shared compiler reserve)')
-    batching.add_argument('--worker-resident-gib',type=float,help='Managed Frax resident baseline (default: 2.75 GiB), plus per-frame memory')
-    batching.add_argument('--completion-worker-gib',type=float,help='Full-lifecycle resident budget for one protected worker, plus length increment; default cold baseline')
-    batching.add_argument('--frame-memory-kib',type=float,help='Managed memory budget per output frame (default: 32 KiB), hot-reloadable per stage')
-    batching.add_argument('--resource-policy',type=Path,help='Live resource-only JSON; defaults to output/resource_policy.json, checked every 2 seconds')
-    batching.add_argument('--no-memory-learning',action='store_true',help='Use configured length and stage estimates without learning')
-    batching.add_argument('--ik-block-frames',type=int,help='Managed IK execution block length (default: 128), with carried state across blocks')
-    batching.add_argument('--segmented',action='store_true',help='Refine only: queue the verified Frax results for a separate repair process')
-    batching.add_argument('--resume',action='store_true',help='Verify and retain completed attempts in an interrupted batch; retry unfinished stages')
-    batching.add_argument('--resource-wait',type=float,help='Managed manual-mode resource wait limit; default 0 waits until the total batch budget')
-    batching.add_argument('--frax-timeout',type=float,help='Per-motion worker deadline; partial refined output is retained')
-    batching.add_argument('--capacity-scheduler', action='store_true',
-                          help='Dispatch verified Frax and repair subprocesses by CPU and memory budgets')
+    batch_pool = batching.add_argument_group('advanced shared pool scheduling')
+    batch_pool.add_argument('--workers', default='auto', help='Maximum worker slots (default: auto)')
+    add_scheduler_options(batch_pool)
+    legacy = batching.add_argument_group('legacy managed and capacity scheduling')
+    legacy.add_argument('--scheduler', choices=('pool','managed'), help='Select a scheduler explicitly. New ordinary batches use the shared pool.')
+    legacy.add_argument('--resource-mode',choices=['dynamic','manual'],help='Managed resource policy (default: dynamic)')
+    legacy.add_argument('--memory-target-percent',type=float,help='Managed dynamic host used-memory ceiling (default: 90 percent)')
+    legacy.add_argument('--memory-reserve-gib',type=float,help='Minimum host memory reserve (manual default: 10 GiB)')
+    legacy.add_argument('--memory-limit-gib',type=float,help='Optional lower Linux cgroup hard limit')
+    legacy.add_argument('--disk-reserve-gib',type=float,help='Managed free disk reserve (default: 80 GiB)')
+    legacy.add_argument('--worker-peak-gib',type=float,help='Managed Frax cold baseline (default: resident plus 2.75 GiB)')
+    legacy.add_argument('--worker-resident-gib',type=float,help='Managed Frax resident baseline (default: 2.75 GiB)')
+    legacy.add_argument('--completion-worker-gib',type=float,help='Managed memory baseline for a protected completion worker')
+    legacy.add_argument('--frame-memory-kib',type=float,help='Managed memory budget per output frame (default: 32 KiB)')
+    legacy.add_argument('--resource-policy',type=Path,help='Live resource JSON (default: output/resource_policy.json)')
+    legacy.add_argument('--no-memory-learning',action='store_true',help='Use configured resource estimates without learning')
+    legacy.add_argument('--ik-block-frames',type=int,help='Managed IK execution block length (default: 128)')
+    legacy.add_argument('--segmented',action='store_true',help='Refine only: run the verified initial solve and repair in separate workers')
+    legacy.add_argument('--resource-wait',type=float,help='Managed manual-mode idle wait limit in seconds (default: unlimited)')
+    legacy.add_argument('--frax-timeout',type=float,help='Per-motion worker deadline in seconds on managed scheduling')
+    legacy.add_argument('--capacity-scheduler', action='store_true', help='Use capacity scheduling for a new Refine BVH batch')
     from .retarget_batch import add_options as add_capacity_options
-    add_capacity_options(batching)
-    add_scheduler_options(batching)
-    add_options(batching)
+    add_capacity_options(legacy)
     batching.set_defaults(v8_timeout=None, system_reserve_mib=None)
+    add_advanced_help(batching, batch_input, batch_solver, batch_pool, legacy)
     explaining = sub.add_parser('explain', help='Explain existing retarget records without IK, re-audit or changing old outputs')
     explaining.add_argument('result', type=Path, help='One motion result directory or robot PKL/NPZ with JSON sidecars')
     explaining.add_argument('--output', type=Path, help='New directory for pipeline.json and pipeline.md; default prints only')
@@ -467,25 +523,32 @@ def main():
     preview.add_argument("--output", type=Path, required=True)
     preview.add_argument("--fps", type=int, default=25)
     args = parser.parse_args()
+    if args.command in ('convert', 'batch'):
+        args.run_started = run_started
+        args.deadline = None if args.budget is None else run_started + args.budget
+        time_limit = 'unlimited' if args.budget is None else f'{args.budget:g}s'
+    if args.command == 'convert':
+        set_conversion_defaults(args)
     if args.command == 'batch':
+        use_pool = batch_uses_pool(args, parser)
+        if args.resume and not args.capacity_scheduler:
+            from .batch_resume import restore_batch_options
+            restore_batch_options(args, batching, use_pool=use_pool)
+        else:
+            set_conversion_defaults(args)
         if args.mode != 'refine' and args.refine_flow is not None:
             parser.error('--refine-flow requires --mode refine')
-        use_pool = batch_uses_pool(args, parser)
         set_managed_batch_defaults(args)
         if not use_pool and (not math.isfinite(args.ramp) or args.ramp <= 0):
             parser.error('Worker start interval must be finite and positive')
-        print(f'Batch scheduler: {"shared pool" if use_pool else "managed"} (mode: {args.mode})', flush=True)
         if use_pool:
-            return run_pool_cli(args, parser, contain=True)
+            return run_pool_cli(args, parser)
     if args.command in ('convert','batch'):
-        if args.mode == 'fast' and args.budget is None:
-            args.budget = 86400. if args.command == 'convert' else 1800.
         if args.refine_flow is not None and args.mode != 'refine':
             parser.error('--refine-flow requires --mode refine')
         args.refine_flow = args.refine_flow or DEFAULT_REFINE_FLOW
         if args.allow_local_slowdown is None:
             args.allow_local_slowdown = args.mode == 'refine'
-        if getattr(args,'source',None)=='smplx' and (args.bvh_units!='cm' or args.bvh_translations!='absolute'):parser.error('BVH unit/translation options do not apply to SMPL-X; use --units for SMPL-X')
         # Normalize only after public parsing: no public V8/auto/two-stage entry.
         if getattr(args,'recheck_from',None) is not None:
             if args.mode!='refine' or getattr(args,'continue_from',None) is not None:parser.error('recheck-from requires refine and excludes continue-from')
@@ -526,12 +589,13 @@ def main():
     if args.command == "convert":
         if args.source == 'auto' and args.input.suffix.lower() in ('.npz','.pt','.pkl'):
             args.source = 'smplx'
+        if args.source == 'smplx' and (args.bvh_units != 'cm' or args.bvh_translations != 'absolute'):
+            parser.error('Use --units m for SMPL-X and reserve --bvh-units/--bvh-translations for BVH')
         if args.source != 'smplx' and args.grounding != 'off':
             parser.error('--grounding applies only to SMPL-X input')
         if min(args.iterations, args.initial_iterations) < 1 or (args.max_frames is not None and args.max_frames < 3):
             parser.error("Iteration counts must be positive; max-frames must be >= 3")
-        if args.budget is not None and (not math.isfinite(args.budget) or args.budget<=0):
-            parser.error('Budget must be finite and positive')
+        print(f'Convert mode: {args.profile} (total time limit: {time_limit})', file=sys.stderr, flush=True)
         from .input_errors import MotionInputError
         try:
             if args.mode=='auto':record=single_auto(args)
@@ -545,7 +609,7 @@ def main():
         except MotionInputError as exc:
             parser.exit(2,'Motion input error: '+str(exc)+'\n')
     elif args.command == 'batch':
-        values=[args.iterations,args.initial_iterations,args.budget,args.memory_target_percent,args.disk_reserve_gib,args.worker_peak_gib,args.worker_resident_gib,args.frame_memory_kib,args.ik_block_frames,args.v8_worker_peak_gib]+[getattr(args,m+'_timeout') for m in ('frax','v8') if getattr(args,m+'_timeout') is not None]+([args.memory_limit_gib] if args.memory_limit_gib is not None else [])+([args.memory_reserve_gib] if args.memory_reserve_gib is not None else [])
+        values=[args.iterations,args.initial_iterations,args.memory_target_percent,args.disk_reserve_gib,args.worker_peak_gib,args.worker_resident_gib,args.frame_memory_kib,args.ik_block_frames,args.v8_worker_peak_gib]+[getattr(args,m+'_timeout') for m in ('frax','v8') if getattr(args,m+'_timeout') is not None]+([args.memory_limit_gib] if args.memory_limit_gib is not None else [])+([args.memory_reserve_gib] if args.memory_reserve_gib is not None else [])
         if not math.isfinite(args.resource_wait) or args.resource_wait<0:
             parser.error('Resource wait must be finite and nonnegative')
         if args.completion_worker_gib is not None and (not math.isfinite(args.completion_worker_gib) or args.completion_worker_gib<=0):
@@ -557,6 +621,7 @@ def main():
         if args.segmented and args.profile!='refine':parser.error('--segmented requires --mode refine')
         if args.capacity_scheduler:
             from .retarget_batch import batch as capacity_batch
+            print(f'Batch scheduler: capacity (mode: {args.profile}, total time limit: {time_limit})', flush=True)
             parser.exit(capacity_batch(args, parser))
         if args.plan_only:
             parser.error('--plan-only requires --capacity-scheduler')
@@ -566,6 +631,7 @@ def main():
             if contained:
                 parser.exit(contained)
             return
+        print(f'Batch scheduler: managed (mode: {args.profile}, total time limit: {time_limit})', flush=True)
         from .managed_batch import run
         records = run(args)
         batch_status = json.loads((args.output / 'batch.json').read_text())['status']

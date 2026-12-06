@@ -139,7 +139,9 @@ def batch(args, parser):
 def run(args, parser):
     from .cascade import accepted_artifact, load_manifest
 
-    began = time.monotonic()
+    began = getattr(args, 'run_started', None)
+    if began is None:
+        began = time.monotonic()
     manifest = args.manifest.resolve()
     contents = manifest.read_bytes()
     cases = {case["id"]: case for case in load_manifest(manifest, contents)}

@@ -209,6 +209,21 @@ def release_memory():
         import ctypes
         ctypes.CDLL(None).malloc_trim(0)
 
+
+def invocation_start():
+    """Keep the same elapsed-time origin across the Linux scope re-exec."""
+    now = time.monotonic()
+    inherited = os.environ.pop('C1_FRAX_RUN_STARTED', None)
+    if inherited is not None and os.environ.get('C1_FRAX_RESOURCE_SCOPE'):
+        try:
+            started = float(inherited)
+        except ValueError:
+            return now
+        if 0 <= started <= now:
+            return started
+    return now
+
+
 class CompileLease:
     """flock is released by the OS even when a worker is killed mid-compile."""
     def __init__(self,required=True):
@@ -255,5 +270,7 @@ def contain_linux(args):
              '-p','MemoryMax='+str(maximum),'-p','MemoryHigh='+str(int(maximum*(.98 if dynamic_mode(args) else .9))),
              '-p','MemorySwapMax=0',sys.executable,'-m','C1_frax',*sys.argv[1:]]
     env=dict(os.environ,C1_FRAX_RESOURCE_SCOPE=unit)
+    if getattr(args, 'run_started', None) is not None:
+        env['C1_FRAX_RUN_STARTED'] = str(args.run_started)
     result=subprocess.run(command,env=env)
     return result.returncode if result.returncode >= 0 else 128 - result.returncode

@@ -72,10 +72,11 @@ def export_training(path, output, ident, *, status='accepted', flags=()):
         temporary.replace(output)
 
 
-def evaluate(pkl, meta, solve, mode, cache=None, changed=None):
+def evaluate(pkl, meta, solve, mode, cache=None, changed=None, *, final_audit=False):
     begin = time.perf_counter()
     from .resource_events import phase
-    phase('audit')
+    details = {'refine_motion_frames': meta['output_frames']} if final_audit and 'output_frames' in meta else {}
+    phase('audit', final_audit=final_audit, **details)
     check = audit(pkl) if cache is None else audit(pkl,cache=cache,changed=changed)
     result = quality(pkl, meta, check)
     import pickle

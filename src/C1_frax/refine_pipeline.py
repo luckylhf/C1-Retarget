@@ -633,9 +633,24 @@ def repair_output(robot,targets,xs,meta,payload,path,solve,repair_budget=None,co
     if legacy_order:
         v8_candidates = segment_cascade = False
     phase('local_repair',compile_possible=False)
-    def growth_checkpoint():
-        if 'C1_FRAX_SCHEDULE_MEMORY_BYTES' in os.environ:
+    audited_dispatch = None
+
+    def candidate_frames(job):
+        windows = [(job['start'], job['end'])]
+        windows.extend(job[key] for key in ('platform_window', 'coupled_leg_window',
+                                           'phase_leg_window', 'cross_foot_window') if key in job)
+        return int(max(end - start for start, end in windows))
+
+    def growth_checkpoint(job, pending):
+        if 'C1_FRAX_SCHEDULE_MEMORY_BYTES' not in os.environ:
+            return
+        if meta.get('profile') != 'refine':
             phase('local_repair')
+            return
+        frames = candidate_frames(job)
+        remaining = max((candidate_frames(item) for item in pending if queue.choices(item)), default=frames)
+        phase('local_repair', refine_candidate_frames=frames, refine_motion_frames=len(out),
+              refine_remaining_candidate_frames=max(frames, remaining), refine_checkpoint_dispatch=audited_dispatch)
     path=Path(path);started=time.monotonic();cache={}
     resume_state=None
     saved_bytes=None
@@ -1222,7 +1237,7 @@ def repair_output(robot,targets,xs,meta,payload,path,solve,repair_budget=None,co
         remaining_repair_s = max(0., deadline - (middle_finished_at if separate_timing else time.monotonic()))
         shared_budget_exhausted = remaining_repair_s == 0.
         final_meta['output_sha256'] = sha(path)
-        final = evaluate(path,final_meta,solve,'frax',cache={})
+        final = evaluate(path,final_meta,solve,'frax',cache={},final_audit=True)
         if audit_fields(quality) != audit_fields(final):
             raise RuntimeError('Incremental and fresh final audits disagree')
         segment_path = path.parent/'cascade_segments.json'
@@ -1388,7 +1403,7 @@ def repair_output(robot,targets,xs,meta,payload,path,solve,repair_budget=None,co
             return seconds
 
         def run_specialist_trial(*,pose_only=None):
-            nonlocal out,payload,quality,cache,current,kept,unfixed_waist
+            nonlocal out,payload,quality,cache,current,kept,unfixed_waist,audited_dispatch
             if time.monotonic() >= specialist_deadline:
                 return False
             pending=jobs();ready,blocked=eligible(pending)
@@ -1422,7 +1437,7 @@ def repair_output(robot,targets,xs,meta,payload,path,solve,repair_budget=None,co
                 job = queue.next(ready)
             if job is None or time.monotonic()>=specialist_deadline:
                 return False
-            growth_checkpoint()
+            growth_checkpoint(job, pending)
             if time.monotonic()>=specialist_deadline:
                 return False
             recipe=queue.recipe(job);entry=dict(job,recipe=recipe,status='rejected',dispatch_index=next_dispatch());begin=time.monotonic()
@@ -1590,6 +1605,8 @@ def repair_output(robot,targets,xs,meta,payload,path,solve,repair_budget=None,co
             attempts.append(entry)
             print(f"refine: {job['module']} {job['start']}:{job['end']} {recipe}: {entry['status']} ({entry.get('reason','')})",flush=True)
             checkpoint('running')
+            if 'audit_work' in entry:
+                audited_dispatch = entry['dispatch_index']
             return True
 
         if cascade_enabled:
@@ -1631,7 +1648,7 @@ def repair_output(robot,targets,xs,meta,payload,path,solve,repair_budget=None,co
     # Independently certify the persisted result for specialist-only or legacy V8 execution.
     description=copy.deepcopy(meta);description['output_sha256']=sha(path)
     atomic_json(path.with_suffix('.json'),description)
-    final=evaluate(path,description,solve,'frax')
+    final=evaluate(path,description,solve,'frax',final_audit=True)
     # Audit_s is diagnostic; all actual flags and measured fields must agree.
     left={k:v for k,v in quality.items() if k!='audit_s'};right={k:v for k,v in final.items() if k!='audit_s'}
     if left!=right:raise RuntimeError('Incremental/full audit disagreement; no training export permitted')

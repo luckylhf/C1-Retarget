@@ -16,7 +16,7 @@ from .contract import DEFAULT_FOOT_CONTACT, DEFAULT_REFINE_FLOW
 from .dispatch import STAGES,pipeline_stages,use_unified
 
 
-def load_manifest(path, contents=None, *, allow_smplx=False):
+def manifest_cases(path, contents=None, *, allow_smplx=False):
     path = Path(path).resolve()
     manifest = json.loads(path.read_bytes() if contents is None else contents)
     cases = manifest.get('cases')
@@ -34,10 +34,21 @@ def load_manifest(path, contents=None, *, allow_smplx=False):
         if 'ground_running' in row and not isinstance(row['ground_running'], bool):
             raise ValueError('ground_running must be true or false for '+name)
         source=(path.parent/row['input']).resolve()
-        if not source.is_file() or sha(source)!=row['input_sha256']:
-            raise ValueError('Missing or changed source: '+name)
         validated.append({**row,'input':str(source)})
     return validated
+
+
+def verify_manifest_input(row, digest=sha):
+    source = Path(row['input'])
+    if not source.is_file() or digest(source) != row['input_sha256']:
+        raise ValueError('Missing or changed source: '+row['id'])
+
+
+def load_manifest(path, contents=None, *, allow_smplx=False):
+    rows = manifest_cases(path, contents, allow_smplx=allow_smplx)
+    for row in rows:
+        verify_manifest_input(row)
+    return rows
 
 
 def _worker(connection,initialize=None):
@@ -96,7 +107,7 @@ class Worker:
         self.process=self.connection=None
 
     def run(self,job,timeout):
-        start=time.perf_counter()
+        start=time.monotonic()
         if self.process is None or not self.process.is_alive():
             self.close();ctx=multiprocessing.get_context('spawn')
             self.connection,child=ctx.Pipe()
@@ -106,16 +117,17 @@ class Worker:
             self.connection.send(job)
             while True:
                 if math.isfinite(timeout):
-                    remaining=max(0.,timeout-(time.perf_counter()-start))
-                    if not self.connection.poll(remaining):
-                        self.close();return dict(status='timeout',elapsed_s=time.perf_counter()-start)
+                    remaining=timeout-(time.monotonic()-start)
+                    if remaining<=0 or not self.connection.poll(remaining):
+                        self.close()
+                        return timed_out_worker_result(job, time.monotonic()-start)
                 response=self.connection.recv()
                 if 'resource_event' not in response:break
-            response['worker_wall_s']=time.perf_counter()-start
+            response['worker_wall_s']=time.monotonic()-start
             return response
         except (EOFError,BrokenPipeError,OSError) as error:
             self.close()
-            return dict(status='failed',error_type='WorkerExit',error=repr(error),elapsed_s=time.perf_counter()-start)
+            return dict(status='failed',error_type='WorkerExit',error=repr(error),elapsed_s=time.monotonic()-start)
 
 
 def preview_outcome(record):
@@ -144,7 +156,51 @@ def accepted_artifact(folder,attempt):
     return dict(training_sha256=digest,fingerprint=result['fingerprint'],pose_notes=sorted(set(flags)))
 
 
+def timed_out_worker_result(job, elapsed):
+    """The worker may have published its result before its reply reached the parent."""
+    folder = Path(job['arguments']['output'])
+    timeout = dict(status='timeout', elapsed_s=elapsed)
+    try:
+        result = json.loads((folder/'run.json').read_text())
+        if result['status'] != 'complete':
+            return timeout
+        quality = json.loads((folder/'quality.json').read_text())
+        if (quality['input_sha256'] != job['input_sha256']
+                or quality['status'] != result['quality'] or quality['flags'] != result['flags']
+                or not all(sha(folder/name) == result['files'][name]
+                           for name in ('quality.json', 'motion.npz', 'motion.pkl'))):
+            return timeout
+        attempt = dict(status='complete', quality=result['quality'], flags=result['flags'],
+                       result=result, elapsed_s=elapsed)
+        if quality['status'] == 'review':
+            if result.get('training_npz') is None and not (folder/'training.npz').exists():
+                return attempt
+        elif accepted_artifact(folder, attempt) is not None:
+            return attempt
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return timeout
+
+
+def record_incomplete_attempt(folder, attempt):
+    folder.mkdir(exist_ok=True)
+    (folder/'training.npz').unlink(missing_ok=True)
+    atomic_json(folder/'run.json', {key: value for key, value in attempt.items() if key != 'result'})
+
+
+def invocation_timing(args):
+    started = getattr(args, 'run_started', None)
+    if started is None:
+        started = time.monotonic()
+    deadline = getattr(args, 'deadline', None)
+    if deadline is None:
+        budget = getattr(args, 'budget', None)
+        deadline = math.inf if budget is None else started + budget
+    return started, deadline
+
+
 def run(args,worker_factory=Worker):
+    started, deadline = invocation_timing(args)
     from .acceptance import TRAINABLE_STATUSES
 
     manifest_bytes=Path(args.manifest).read_bytes()
@@ -152,12 +208,11 @@ def run(args,worker_factory=Worker):
     cases=load_manifest(args.manifest,manifest_bytes)
     out=Path(args.output).resolve();out.mkdir(parents=True,exist_ok=False)
     atomic_json(out/'source_manifest.json',dict(cases=cases))
-    started=time.perf_counter();records=[dict(case=c['id'],status='pending',attempts=[],
+    records=[dict(case=c['id'],status='pending',attempts=[],
         selected_mode=None,selected_output=None,training_npz=None) for c in cases]
-    worker=worker_factory();state='running';active=None
+    worker=None;state='running';active=None
     stages=pipeline_stages(args)
-    timeouts={mode:getattr(args,mode+'_timeout') for mode in stages}
-    deadline = math.inf if args.budget is None else started + args.budget
+    timeouts={mode:getattr(args,mode+'_timeout',None) for mode in stages}
 
     def save():
         accepted=[]
@@ -170,7 +225,7 @@ def run(args,worker_factory=Worker):
         atomic_json(out/'accepted.json',dict(schema=1,path_base='batch output directory',motions=accepted))
         atomic_json(out/'batch.json',dict(schema=1,mode='auto',status=state,stage_order=stages,pipeline=getattr(args,'pipeline','unified'),
             acceptance_policy='common_pose_geometry_v1',manifest_sha256=manifest_sha256,
-            budget_s=args.budget,stage_timeout_s=timeouts,elapsed_s=time.perf_counter()-started,
+            budget_s=getattr(args,'budget',None),stage_timeout_s=timeouts,elapsed_s=time.monotonic()-started,
             accepted=len(accepted),counts=dict(Counter(r['status'] for r in records)),records=records))
 
     save()
@@ -178,7 +233,7 @@ def run(args,worker_factory=Worker):
         for mode in stages:
             for source,record in zip(cases,records):
                 if record['training_npz'] or record['status']=='input_error':continue
-                remaining=deadline-time.perf_counter()
+                remaining=deadline-time.monotonic()
                 if remaining<=0:
                     state='budget_exhausted';break
                 case_dir=out if getattr(args,'single_pipeline',False) else out/source['id'];case_dir.mkdir(exist_ok=True)
@@ -190,9 +245,15 @@ def run(args,worker_factory=Worker):
                     refine_flow=getattr(args,'refine_flow',DEFAULT_REFINE_FLOW),
                     pipeline=getattr(args,'pipeline','unified'),unified_repair=use_unified(args),repair_similarity=getattr(args,'repair_similarity','soft'),profile=getattr(args,'profile',None),repair_budget=getattr(args,'repair_budget',None),allow_local_slowdown=getattr(args,'allow_local_slowdown',False),scene=getattr(args,'scene',None),resume_recheck=getattr(args,'resume_recheck',False),continue_from=getattr(args,'continue_from',None))
                 job=dict(input=source['input'],input_sha256=source['input_sha256'],log=str(case_dir/(mode+'.log')),arguments=arguments)
-                active=(record,folder,mode)
                 stage_timeout = timeouts[mode]
-                timeout = remaining if stage_timeout is None else min(stage_timeout,remaining)
+                remaining=deadline-time.monotonic()
+                if remaining<=0:
+                    state='budget_exhausted';break
+                total_timeout = stage_timeout is None or remaining <= stage_timeout
+                timeout = remaining if total_timeout else stage_timeout
+                if worker is None:
+                    worker=worker_factory()
+                active=(record,folder,mode)
                 response=worker.run(job,timeout)
                 attempt={**response,'mode':mode,'output':str(folder.relative_to(out))}
                 try:selection=accepted_artifact(folder,attempt)
@@ -200,9 +261,7 @@ def run(args,worker_factory=Worker):
                     attempt.update(status='failed',error_type='InvalidExport',error=str(error));selection=None
                 # A killed/incomplete attempt cannot leave an adoptable export.
                 if attempt['status']!='complete':
-                    folder.mkdir(exist_ok=True)
-                    (folder/'training.npz').unlink(missing_ok=True)
-                    atomic_json(folder/'run.json',{k:v for k,v in attempt.items() if k!='result'})
+                    record_incomplete_attempt(folder, attempt)
                 if selection is not None:
                     record.update(status=attempt['quality'],selected_mode=mode,selected_output=str(folder.relative_to(out)),
                                   training_npz=str((folder/'training.npz').relative_to(out)),**selection)
@@ -218,6 +277,8 @@ def run(args,worker_factory=Worker):
                 active=None
                 atomic_json(case_dir/'selection.json',record);save()
                 print(source['id'],mode,attempt['status'],attempt.get('quality'),flush=True)
+                if attempt['status']=='timeout' and total_timeout:
+                    state='budget_exhausted';break
             if state=='budget_exhausted':break
         for record in records:
             if record['status']=='pending':
@@ -230,14 +291,13 @@ def run(args,worker_factory=Worker):
             if record['status']=='pending':record['status']='interrupted'
         raise
     finally:
-        worker.close()
+        if worker is not None:
+            worker.close()
         if active is not None:
             current,folder,mode=active
-            folder.mkdir(exist_ok=True)
-            (folder/'training.npz').unlink(missing_ok=True)
             interrupted=dict(status='interrupted',mode=mode,output=str(folder.relative_to(out)))
             current['attempts'].append(interrupted)
-            atomic_json(folder/'run.json',interrupted)
+            record_incomplete_attempt(folder, interrupted)
         for record in records:
             case_dir=out if getattr(args,'single_pipeline',False) else out/record['case'];case_dir.mkdir(exist_ok=True)
             atomic_json(case_dir/'selection.json',record)

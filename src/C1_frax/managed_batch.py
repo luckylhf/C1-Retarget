@@ -328,6 +328,9 @@ def restore(args,out,content,cases,snapshot):
     return records,previous
 
 def _run(args,slot_factory,monitor):
+    started = getattr(args, 'run_started', None)
+    if started is None:
+        started = time.monotonic()
     priority_lowered=res.lower_priority() if res.dynamic_mode(args) else None
     for key in ('OMP_NUM_THREADS','OPENBLAS_NUM_THREADS','MKL_NUM_THREADS','NUMEXPR_NUM_THREADS','VECLIB_MAXIMUM_THREADS'):os.environ[key]='1'
     os.environ.update(CUDA_VISIBLE_DEVICES='',JAX_PLATFORMS='cpu',JAX_ENABLE_X64='1')
@@ -341,7 +344,7 @@ def _run(args,slot_factory,monitor):
     dynamic=res.dynamic_mode(args)
     from .dynamic_resources import CpuAdmission
     cpu_admission=CpuAdmission(os.sched_getaffinity(0) if hasattr(os,'sched_getaffinity') else range(res.cpu_count()),nworkers) if dynamic else None
-    started=time.monotonic();last_checkpoint=started;last_heartbeat=started;loop_seconds=0.;usage={};state='running';phase='prepare';active={};slots=[];last=0.;stopped=False;wait_since=None;last_reason=None
+    last_checkpoint=time.monotonic();last_heartbeat=last_checkpoint;loop_seconds=0.;usage={};state='running';phase='prepare';active={};slots=[];last=0.;stopped=False;wait_since=None;last_reason=None
     deadline = float('inf') if args.budget is None else started + args.budget
     records=[dict(case=c['id'],status='pending',attempts=[],selected_mode=None,selected_output=None,training_npz=None) for c in cases]
     snapshot=static_identity();previous=None

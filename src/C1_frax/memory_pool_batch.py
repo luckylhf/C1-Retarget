@@ -19,10 +19,13 @@ import traceback
 
 from . import resources
 from .dynamic_resources import CpuAdmission
-from .memory_pool import BASE, DANGER, GIB, RECOVER, START, JointPool, Lease, fast_warm_grant, requested_total, set_workspace_gate
+from .memory_pool import (BASE, DANGER, GIB, RECOVER, START, JointPool, Lease,
+                          compile_peak, fast_warm_grant, remaining_peak, requested_total, set_workspace_gate)
 
 FAST_HOST_RESERVE_GIB = 2.
 IDLE_TIMEOUT_SECONDS = 60.
+PROGRESS_INTERVAL_SECONDS = 30.
+_SMPLX_INPUT_OPTIONS = ('grounding', 'input_fps', 'up_axis', 'units', 'smplx_python', 'body_models')
 
 
 def read(path):
@@ -35,13 +38,36 @@ def write(path, data):
     temp.replace(path)
 
 
-def sha(path):
+class PreflightBudgetExpired(Exception):
+    pass
+
+
+def check_preflight_deadline(deadline):
+    if deadline is not None and time.monotonic() >= deadline:
+        raise PreflightBudgetExpired
+
+
+def sha(path, *, deadline=None):
     with path.open('rb') as stream:
-        return file_digest(stream, 'sha256').hexdigest()
+        if deadline is None:
+            return file_digest(stream, 'sha256').hexdigest()
+        digest = sha256()
+        while True:
+            check_preflight_deadline(deadline)
+            block = stream.read(1024 * 1024)
+            if not block:
+                return digest.hexdigest()
+            digest.update(block)
 
 
 def arguments(job, output=None):
-    return dict(job['options'], input=job['input'], output=output, source=job['source'],
+    # Keep the original batch options for resume, but pass only the relevant
+    # input conventions to each conversion and its checkpoint verifier.
+    options = dict(job['options'])
+    unused_input_options = ('bvh_units', 'bvh_translations') if job['source'] == 'smplx' else _SMPLX_INPUT_OPTIONS
+    for name in unused_input_options:
+        options.pop(name, None)
+    return dict(options, input=job['input'], output=output, source=job['source'],
                 mode='frax', profile=job['profile'], refine_flow='A', max_frames=None,
                 unified_repair=True, continue_from=job.get('checkpoint'),
                 resume_same_round=job.get('resume_same_round', False),
@@ -128,18 +154,27 @@ def verified_seed(folder, job):
         return None, str(error)
 
 
-def prepare(args, content):
-    from .cascade import load_manifest
-
+def conversion_options(args):
     options = {key: getattr(args, key) for key in (
         'bvh_units', 'bvh_translations', 'foot_contact', 'iterations',
-        'initial_iterations', 'allow_local_slowdown', 'repair_budget', 'grounding',
-        'input_fps', 'up_axis', 'units', 'smplx_python')}
-    options['body_models'] = (str(Path(args.body_models).expanduser().resolve())
-                              if args.body_models is not None else None)
-    rows = load_manifest(args.manifest, content, allow_smplx=True)
+        'initial_iterations', 'allow_local_slowdown', 'repair_budget', *_SMPLX_INPUT_OPTIONS)}
+    if options['body_models'] is not None:
+        options['body_models'] = str(Path(options['body_models']).expanduser().resolve())
+    return options
+
+
+def prepare(args, rows, options, *, deadline=None):
+    from .cascade import verify_manifest_input
+    from .source_geometry import load_surface
+
+    surface_sources = {row['source'] for row in rows} & {'lafan', 'soma'}
+    for source in sorted(surface_sources):
+        check_preflight_deadline(deadline)
+        load_surface(source)
     jobs = []
     for row in rows:
+        check_preflight_deadline(deadline)
+        verify_manifest_input(row, lambda path: sha(path, deadline=deadline))
         job = {key: row[key] for key in ('input', 'input_sha256', 'source')}
         job.update(key=row['id'], profile=args.mode, options=options, ground_running=row.get('ground_running', False),
                    audit_workers=args.audit_workers)
@@ -158,7 +193,7 @@ def prepare(args, content):
                 raise ValueError(f"Invalid checkpoint for {row['id']}: {reason}")
             job['checkpoint']=checkpoint
         jobs.append(job)
-    return jobs, options
+    return jobs
 
 
 def worker(connection, job, folder, cpu):
@@ -310,34 +345,78 @@ def pressure_high():
     return False
 
 
+def stop_worker_group(process, signum):
+    # Owned helpers can outlive a worker that has already exited.
+    try:
+        os.killpg(process.pid, signum)
+    except ProcessLookupError:
+        if process.is_alive():
+            try:
+                os.kill(process.pid, signum)  # The worker may not yet have called setsid.
+            except ProcessLookupError:
+                pass
+
+
 def close(worker):
     process = worker['process']
     process.join(.3)
     if process.is_alive():
-        try:
-            if os.getpgid(process.pid) == process.pid:
-                os.killpg(process.pid,signal.SIGTERM)
-            else:
-                process.terminate()
-        except ProcessLookupError:
-            pass
+        stop_worker_group(process, signal.SIGTERM)
         process.join(2)
     if process.is_alive():
-        try:
-            os.killpg(process.pid,signal.SIGKILL)
-        except ProcessLookupError:
-            process.kill()
+        stop_worker_group(process, signal.SIGKILL)
         process.join(2)
     if process.is_alive():
         raise RuntimeError(f'Worker process did not exit: {process.pid}')
-    if worker['lease'].borrowed_cpus:
-        # A crashed worker may leave helpers in its process group.
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+    stop_worker_group(process, signal.SIGKILL)
     worker['pipe'].close()
     process.close()
+
+
+def close_many(workers):
+    """Stop owned workers in parallel, with one grace period for each signal."""
+    exporting = []
+    for w in workers:
+        if w['phase'] == 'export' and w['request'] is None:
+            exporting.append(w)
+        else:
+            stop_worker_group(w['process'], signal.SIGTERM)
+    export_until = time.monotonic() + .25
+    for w in exporting:
+        w['process'].join(max(0., export_until - time.monotonic()))
+        stop_worker_group(w['process'], signal.SIGTERM)
+    stop_until = time.monotonic() + 1.
+    for w in workers:
+        w['process'].join(max(0., stop_until - time.monotonic()))
+    for w in workers:
+        stop_worker_group(w['process'], signal.SIGKILL)
+    kill_until = time.monotonic() + 1.
+    stuck = set()
+    for w in workers:
+        process = w['process']
+        process.join(max(0., kill_until - time.monotonic()))
+        w['pipe'].close()
+        if process.is_alive():
+            stuck.add(process.pid)
+        else:
+            process.close()
+    return stuck
+
+
+def request_phase(request):
+    return 'final_audit' if request.get('final_audit') else request['phase']
+
+
+def read_cutoff_phase(worker):
+    """Observe a buffered phase change at cutoff without granting more work."""
+    while worker['pipe'].poll():
+        try:
+            message = worker['pipe'].recv()
+        except (EOFError, OSError):
+            break
+        if 'request' in message:
+            worker['request'] = message['request']
+            worker['phase'] = request_phase(worker['request'])
 
 
 def grant_request(worker, added, exclusive):
@@ -373,6 +452,60 @@ def wait_reason(request, compiler_owner):
     return 'memory'
 
 
+def worker_peak(worker, *, reset=False):
+    lease, job, request = worker['lease'], worker['job'], worker['request']
+    required = requested_total(request, job['frames'], profile=job.get('profile', 'refine'),
+                               warm=worker['warm'], source=job.get('source'), resident=lease.resident)
+    forecast = remaining_peak(request, required, lease.resident, job['frames'])
+    lease.remaining_peak = forecast if reset else max(lease.remaining_peak, forecast)
+    return required
+
+
+def phase_memory(worker):
+    phase, request, lease = worker['phase'], worker['request'], worker['lease']
+    terminal = phase in ('final_audit', 'export')
+    if worker['job'].get('profile') == 'fast':
+        worker_peak(worker, reset=terminal)
+        floor = (lease.grant if phase == 'loading' else 0) if lease.resident else BASE
+        return lease.return_unused(floor)
+
+    dispatch = request.get('refine_checkpoint_dispatch')
+    committed = dispatch is not None and dispatch != worker.get('refine_checkpoint_dispatch')
+    if committed:
+        worker['refine_checkpoint_dispatch'] = dispatch
+    first_candidate = 'refine_candidate_frames' in request and not worker.get('initial_reviewed')
+    safe_return = first_candidate or committed or terminal
+    if safe_return:
+        worker['initial_reviewed'] = True
+    # Keep a candidate's current permit through its evaluating audit. Trim at
+    # the next verified boundary and update the forecast for the remaining work.
+    can_trim = phase != 'loading' and (safe_return or not worker.get('refining'))
+    if phase == 'local_repair':
+        worker['refining'] = True
+    required = worker_peak(worker, reset=safe_return)
+    if not can_trim:
+        return 0
+    return lease.return_unused(required if worker.get('initial_reviewed') else max(BASE, required))
+
+
+def memory_denial(pool, snapshot, leases, lease, grant, *, start=False):
+    growth = lease.growth_to(grant)
+    if not growth:
+        return None
+    if not pool.allows(snapshot, leases, growth, start=start):
+        host, scope = pool.headroom(snapshot, leases, start=start)
+        if growth > min(host, scope):
+            return 'cgroup_memory' if scope < host else 'host_memory'
+        return 'memory_recovery'
+    if not pool.safe_after(snapshot, leases, lease, grant, start=start):
+        return 'completion_sequence'
+    return None
+
+
+def startup_lease(cpu, resident, grant, frames):
+    return Lease(cpu=cpu, grant=0, resident=resident, remaining_peak=max(grant, compile_peak(frames, resident)))
+
+
 def close_idle(worker):
     try:
         worker['pipe'].send(None)
@@ -386,20 +519,40 @@ def cold_start_due(pending, active, now, last_dispatch, warmup_s):
     return active == 0 or pending > active or now - last_dispatch >= warmup_s
 
 
+def preflight_cutoff(root, rows, *, resume, started, deadline):
+    previous = read(root/'status.json') if resume and (root/'status.json').is_file() else {}
+    complete = {key: dict(result, verified_this_invocation=False)
+                for key, result in previous.get('complete', {}).items()
+                if result['status'] in ('accepted', 'accepted_with_notes', 'review')}
+    pending = [row['id'] for row in rows if row['id'] not in complete]
+    previous.update(state='budget_exhausted', phase='preparing', updated_at=time.time(),
+                    elapsed_s=time.monotonic()-started, budget_s=deadline-started,
+                    pending=pending, waiting_for=[], running={}, idle={}, complete=complete,
+                    unfinished={key: {'status': 'not_started'} for key in pending},
+                    counts=dict(Counter(result['status'] for result in complete.values())),
+                    training_exports=sum(bool(result.get('training')) for result in complete.values()))
+    write(root/'status.json', previous)
+    if not (root/'accepted.json').exists():
+        write(root/'accepted.json', dict(schema=1, path_base='batch output directory', motions=[]))
+    return 'budget_exhausted', complete
+
+
 def run(args):
+    from .cascade import manifest_cases
     from .paths import asset_fingerprints
 
+    run_started = getattr(args, 'run_started', None)
+    if run_started is None:
+        run_started = time.monotonic()
+    deadline = getattr(args, 'deadline', None)
+    budget = getattr(args, 'budget', None)
+    if deadline is None and budget is not None:
+        deadline = run_started + budget
     root = args.output.resolve()
     with resources.batch_lock():
         content = args.manifest.read_bytes()
-        jobs, options = prepare(args, content)
-        snapshot = resources.memory()
-        watermarks = tuple(round(value * GIB) for value in args.memory_watermarks)
-        if snapshot['total'] < watermarks[2]+BASE:
-            raise ValueError('Host memory cannot supply a worker and the configured startup reserve')
-        limit = snapshot.get('cgroup_limit')
-        if limit is not None and limit < BASE+GIB:
-            raise ValueError('Cgroup limit cannot supply a worker and the 1 GiB startup reserve')
+        rows = manifest_cases(args.manifest, content, allow_smplx=True)
+        options = conversion_options(args)
         spec = dict(schema=1, manifest_sha256=sha256(content).hexdigest(), options=options)
         if args.mode == 'fast':
             # Refine A batches written before mode selection keep the same manifest contract.
@@ -407,22 +560,45 @@ def run(args):
         if args.resume:
             if read(root/'pool_batch.json') != spec:
                 raise ValueError('Resume requires the original manifest and conversion options')
-        else:
+        try:
+            jobs = prepare(args, rows, options, deadline=deadline)
+            snapshot = resources.memory()
+            watermarks = tuple(round(value * GIB) for value in args.memory_watermarks)
+            if snapshot['total'] < watermarks[2]+BASE:
+                raise ValueError('Host memory cannot supply a worker and the configured startup reserve')
+            limit = snapshot.get('cgroup_limit')
+            if limit is not None and limit < BASE+GIB:
+                raise ValueError('Cgroup limit cannot supply a worker and the 1 GiB startup reserve')
+            assets = asset_fingerprints(digest=lambda path: sha(path, deadline=deadline))
+            check_preflight_deadline(deadline)
+        except PreflightBudgetExpired:
+            if not args.resume:
+                root.mkdir(parents=True, exist_ok=False)
+                write(root/'pool_batch.json', spec)
+            return preflight_cutoff(root, rows, resume=args.resume, started=run_started, deadline=deadline)
+        if not args.resume:
             root.mkdir(parents=True, exist_ok=False)
             write(root/'pool_batch.json', spec)
-        assets = asset_fingerprints()
         for job in jobs:
             job['assets'] = assets
         snapshot = resources.memory()
-        return schedule(jobs, root, args.ramp, resources.workers(args.workers), snapshot, watermarks)
+        return schedule(jobs, root, args.ramp, resources.workers(args.workers), snapshot, watermarks,
+                        run_started=run_started, deadline=deadline)
 
 
-def schedule(jobs, root, ramp, workers, initial_memory, watermarks=(DANGER, RECOVER, START)):
+def schedule(jobs, root, ramp, workers, initial_memory, watermarks=(DANGER, RECOVER, START), *,
+             run_started=None, deadline=None):
+    if run_started is None:
+        run_started = time.monotonic()
+    budget = None if deadline is None else deadline - run_started
+    if deadline is None:
+        deadline = math.inf
     ctx = mp.get_context('spawn')
     cpu_groups = resources.cpu_groups()
     pool = JointPool(cpu_groups, watermarks)
     cpu_admission = CpuAdmission((cpu for core in cpu_groups for cpu in core), resources.cpu_count())
     completed = {}
+    unfinished = {}
     active = {}
     idle = {}
     pending = deque()
@@ -432,10 +608,14 @@ def schedule(jobs, root, ramp, workers, initial_memory, watermarks=(DANGER, RECO
     stopped = False
     state = 'failed'
     models = None
+    next_progress = run_started
 
     def stop(*_):
         nonlocal stopped
         stopped = True
+
+    def should_stop():
+        return stopped or time.monotonic() >= deadline
 
     def event(kind, **data):
         events[kind] += 1
@@ -447,20 +627,29 @@ def schedule(jobs, root, ramp, workers, initial_memory, watermarks=(DANGER, RECO
         close_idle(w)
         event('idle_reclaim',cpu=cpu,reason=reason,resident_bytes=w['lease'].resident)
 
-    def status(state, snapshot):
+    def status(state, snapshot, dispatch_wait=None):
+        nonlocal next_progress
+        now = time.monotonic()
+        counts = Counter(v['status'] for v in completed.values())
+        training = sum(bool(v.get('training')) for v in completed.values())
+        waits = {reason for w in active.values() if (reason := wait_reason(w['request'], compiler_owner))}
+        if dispatch_wait is not None:
+            waits.add(dispatch_wait)
         unused = sum(w['lease'].unused for w in active.values())
-        write(root/'status.json',dict(state=state,updated_at=time.time(),pending=[j['key'] for j in pending],
+        write(root/'status.json',dict(state=state,updated_at=time.time(),elapsed_s=now-run_started,budget_s=budget,
+              pending=[j['key'] for j in pending],waiting_for=sorted(waits),
               running={key:dict(pid=w['process'].pid,phase=w['phase'],loan_bytes=max(0,w['lease'].grant-BASE),
                                 cpu=w['lease'].cpu, borrowed_cpus=w['lease'].borrowed_cpus,
                                 grant_bytes=w['lease'].grant, unused_bytes=w['lease'].unused,
                                 resident_bytes=w['lease'].resident, max_resident_bytes=w['max_resident'],
+                                forecast_peak_bytes=w['lease'].remaining_peak, admission=w.get('admission'),
                                 waiting=w['request'] is not None,wait_reason=wait_reason(w['request'], compiler_owner),
                                 folder=str(w['folder']),
                                 checkpoint=w['job'].get('checkpoint')) for key,w in active.items()},
               idle={w['process'].pid:dict(cpu=cpu,resident_bytes=w['lease'].resident) for cpu,w in idle.items()},
-              complete=completed,counts=dict(Counter(v['status'] for v in completed.values())),
-              training_exports=sum(bool(v.get('training')) for v in completed.values()),
+              complete=completed,unfinished=unfinished,counts=dict(counts),training_exports=training,
               memory=snapshot,pool=dict(base_bytes=BASE,unused_bytes=unused,frozen=pool.frozen,
+                                        startup_admission=startup_admission,
                                         initial_host_available_bytes=initial_memory['available'],
                                         initial_host_budget_bytes=max(0, initial_memory['available']-pool.start),
                                         exclusive_worker=exclusive,
@@ -470,37 +659,57 @@ def schedule(jobs, root, ramp, workers, initial_memory, watermarks=(DANGER, RECO
                                         cgroup_remaining_bytes=snapshot['cgroup_headroom']-unused),
               cpu=dict(cpu_admission.report(), max_workers=workers),
               counters=dict(events),max_running=max_active,minimum_host_available_bytes=min_available))
+        if state != 'running' or now >= next_progress:
+            progress_state = 'finished with failures' if state == 'complete' and counts['failed'] else state
+            summary = (f'Batch {progress_state} after {now-run_started:.0f}s. {len(completed)}/{len(jobs)} processed, '
+                       f'{len(active)} active, {len(pending)} pending, {training} training, {counts["review"]} review')
+            if waits:
+                summary += '. Waiting for ' + ', '.join(sorted(waits))
+            print(summary, flush=True)
+            next_progress = now + PROGRESS_INTERVAL_SECONDS
 
-    for job in jobs:
-        attempts = sorted((root/job['key']).glob('attempt_*'),reverse=True)
-        latest = next((value for a in attempts if (value := publications(a/'frax',job,backfill=True)) is not None),None)
-        if latest is not None:
-            completed[job['key']] = latest
-            continue
-        for a in attempts:
-            if not (a/'frax/refine_state.json').is_file():
-                continue
-            checkpoint, reason = verified_seed(a/'frax',job)
-            if checkpoint:
-                job.update(checkpoint=checkpoint, resume_same_round=True)
-                break
-            event('checkpoint_rejected', key=job['key'], folder=str(a/'frax'), reason=reason)
-        pending.append(job)
     compiler_owner = None
     grant_frozen = False
     last_pressure_sample = 0.
     next_start = 0.
     last_dispatch = float('-inf')
     cold_warmups = {}
-    previous_write = 0.
+    previous_write = -math.inf
     all_wait_since = None
     exclusive = None
+    startup_admission = None
     max_active = 0
     min_available = initial_memory['available']
     handlers = {sig:signal.signal(sig,stop) for sig in (signal.SIGTERM,signal.SIGINT)}
 
+    def sample_memory():
+        nonlocal min_available
+        snapshot = resources.memory()
+        min_available = min(min_available, snapshot['available'])
+        return snapshot
+
     try:
-        while (active or pending) and not stopped:
+        for job in jobs:
+            # Preserve the verified inventory if a resume stops while scanning its prior results.
+            attempts = sorted((root/job['key']).glob('attempt_*'),reverse=True)
+            latest = next((value for a in attempts
+                           if (value := publications(a/'frax',job,backfill=True)) is not None),None)
+            if latest is not None:
+                completed[job['key']] = latest
+                continue
+            for a in attempts:
+                if should_stop():
+                    break
+                if not (a/'frax/refine_state.json').is_file():
+                    continue
+                checkpoint, reason = verified_seed(a/'frax',job)
+                if checkpoint:
+                    job.update(checkpoint=checkpoint, resume_same_round=True)
+                    break
+                event('checkpoint_rejected', key=job['key'], folder=str(a/'frax'), reason=reason)
+            pending.append(job)
+
+        while (active or pending) and not should_stop():
             now = time.monotonic()
             for key,w in list(active.items()):
                 result = None
@@ -511,7 +720,7 @@ def schedule(jobs, root, ramp, workers, initial_memory, watermarks=(DANGER, RECO
                         break
                     if 'request' in msg:
                         w['request'] = msg['request']
-                        w['phase'] = w['request']['phase']
+                        w['phase'] = request_phase(w['request'])
                         if w['cold_start'] is not None and w['phase'] == 'ik_block':
                             seconds = now - w['cold_start']
                             cold_warmups.setdefault(w['job'].get('source'), deque(maxlen=5)).append(seconds)
@@ -520,15 +729,10 @@ def schedule(jobs, root, ramp, workers, initial_memory, watermarks=(DANGER, RECO
                         if compiler_owner == key and w['phase'] != 'waiting_compile':
                             compiler_owner = None
                         w['lease'].resident = max(w['request']['pss_bytes'],tree_pss(w['process'].pid))
-                        lease = w['lease']
-                        floor = BASE
-                        if w['job'].get('profile') == 'fast' and lease.resident > 0:
-                            # Already admitted loading credit belongs to this job. At
-                            # later safe boundaries the paused worker can release it.
-                            floor = lease.grant if w['phase'] == 'loading' else 0
-                        returned = lease.return_unused(floor)
+                        returned = phase_memory(w)
                         if returned:
-                            event('return_unused',key=key,phase=w['phase'],bytes=returned)
+                            event('return_unused',key=key,phase=w['phase'],bytes=returned,
+                                  refine_checkpoint_dispatch=w.get('refine_checkpoint_dispatch'))
                         w['wait_started'] = now
                     elif 'model_cache' in msg:
                         models = msg['model_cache']['models']
@@ -566,6 +770,8 @@ def schedule(jobs, root, ramp, workers, initial_memory, watermarks=(DANGER, RECO
                         idle[cpu] = w
                     else:
                         close(w)
+                        if q is None:
+                            (w['folder']/'training.npz').unlink(missing_ok=True)
                     if q is None and code == -signal.SIGKILL and not stopped:
                         observed_oom = resources.memory().get('cgroup_oom_kills',0)
                         if observed_oom > oom_count or pressure_high():
@@ -590,19 +796,22 @@ def schedule(jobs, root, ramp, workers, initial_memory, watermarks=(DANGER, RECO
                     live = tree_pss(w['process'].pid)
                     w['lease'].resident = max(live, (w['request'] or {}).get('pss_bytes', 0))
                     w['max_resident'] = max(w['max_resident'],w['lease'].resident)
+                    if w['request'] is not None:
+                        worker_peak(w)
 
+            if should_stop():
+                break
             for cpu,w in list(idle.items()):
                 if not pending or not w['process'].is_alive():
                     retire_idle(cpu,'queue_drained' if not pending else 'worker_exited')
                 else:
                     w['lease'].resident = tree_pss(w['process'].pid)
-            snapshot = resources.memory()
+            snapshot = sample_memory()
             cpu_limit = cpu_admission.sample(pid for w in active.values() for pid in tree_pids(w['process'].pid))
-            min_available = min(min_available,snapshot['available'])
             leases = [w['lease'] for w in active.values()]
             host,group = pool.remaining(snapshot,leases)
             if not pool.frozen or now-last_pressure_sample >= .45:
-                host,group = pool.update(snapshot,leases,pressure=pressure_high())
+                host,group = pool.update(snapshot,leases)
                 last_pressure_sample = now
             if grant_frozen != pool.frozen:
                 grant_frozen = pool.frozen
@@ -610,32 +819,47 @@ def schedule(jobs, root, ramp, workers, initial_memory, watermarks=(DANGER, RECO
             waiting = sorted((w for w in active.values() if w['request'] is not None),
                              key=lambda w: w['wait_started'])
             for w in waiting:
+                if should_stop():
+                    break
                 request = w['request']
                 key = w['job']['key']
                 compiling = request['phase']=='waiting_compile' and request.get('compile_possible')
                 if compiling and compiler_owner is not None:
                     continue
                 lease = w['lease']
-                job = w['job']
-                required = requested_total(request, job['frames'], profile=job.get('profile', 'refine'),
-                                           warm=w['warm'], source=job.get('source'), resident=lease.resident)
+                required = worker_peak(w)
                 added = max(0,required-lease.grant)
-                amount = max(0,required-max(lease.grant,lease.resident))
-                if amount and not pool.allows(snapshot,leases,amount):
+                amount = lease.growth_to(required)
+                if amount:
+                    snapshot = sample_memory()
+                denial = memory_denial(pool, snapshot, leases, lease, required)
+                if should_stop():
+                    break
+                if denial:
+                    host, group = pool.headroom(snapshot, leases)
+                    detail = dict(reason=denial, bytes=amount, host_headroom_bytes=host, cgroup_headroom_bytes=group,
+                                  requested_peak_bytes=required, forecast_peak_bytes=lease.remaining_peak)
+                    if not w.get('admission') or w['admission']['reason'] != denial:
+                        event('grant_denied', key=key, phase=w['phase'], **detail)
+                    w['admission'] = detail
                     continue
                 was_exclusive = exclusive == key
                 granted, exclusive = grant_request(w, added, exclusive)
                 if not granted:
                     continue
+                w['admission'] = None
                 if compiling:
                     compiler_owner = key
                 if was_exclusive:
                     event('exclusive_released',key=key,phase=w['phase'])
                 if amount:
-                    after, _ = pool.remaining(snapshot,leases)
-                    event('grant',key=key,phase=w['phase'],bytes=amount,after_host_bytes=after)
+                    after_host, after_group = pool.remaining(snapshot,leases)
+                    event('grant',key=key,phase=w['phase'],bytes=amount,after_host_bytes=after_host,
+                          after_cgroup_bytes=after_group)
 
-            blocked = [w for w in active.values() if w['request'] is not None]
+            if should_stop():
+                break
+            blocked = [w for w in waiting if w['request'] is not None]
             waiting_for_memory = any(wait_reason(w['request'], compiler_owner)=='memory' for w in blocked)
             if idle and (pool.frozen or waiting_for_memory):
                 cpu = max(idle,key=lambda cpu:idle[cpu]['lease'].resident)
@@ -644,13 +868,14 @@ def schedule(jobs, root, ramp, workers, initial_memory, watermarks=(DANGER, RECO
             if blocked and len(active) == len(blocked) and len(active)>1:
                 all_wait_since = all_wait_since or now
                 if now-all_wait_since >= 12:
-                    head,*others = sorted(blocked,key=lambda w: w['wait_started'])
+                    head,*others = blocked
                     victim = max(others,key=lambda w: w['lease'].resident)
                     job = victim['job']
                     key = job['key']
                     checkpoint,_ = verified_seed(victim['folder'],job)
                     close(victim)
                     del active[key]
+                    leases = [w['lease'] for w in active.values()]
                     if key==compiler_owner:
                         compiler_owner=None
                     if checkpoint:
@@ -666,32 +891,53 @@ def schedule(jobs, root, ramp, workers, initial_memory, watermarks=(DANGER, RECO
             cache_pending = models is None and active
             can_start = pending and not exclusive and not waiting_for_memory and not cache_pending and len(active)<workers
             free_cpus = pool.free_cpus(leases,cpu_limit) if can_start else []
+            cpu_load = cpu_admission.report().get('busy_fraction_by_cpu', {})
+            free_cpus.sort(key=lambda cpu: cpu_load.get(cpu, 0.))
             warm_cpu = None
             startup_grant = BASE
+            proposed_lease = None
+            denied_start = None
+            if free_cpus:
+                snapshot = sample_memory()
             if free_cpus and idle:
                 # cpu_limit caps the count, not the IDs on which existing processes
                 # may run. A hot worker can be bound to any unoccupied eligible CPU.
-                for candidate in pool.free_cpus(leases, sum(map(len, cpu_groups))):
+                idle_candidates = pool.free_cpus(leases, sum(map(len, cpu_groups)))
+                for candidate in sorted(idle_candidates, key=lambda cpu: cpu_load.get(cpu, 0.)):
                     if candidate not in idle:
                         continue
                     resident = idle[candidate]['lease'].resident
                     hot_grant = fast_warm_grant(resident, pending[0]['frames'])
-                    if pool.allows(snapshot, leases, max(0, hot_grant-resident), start=True):
-                        warm_cpu, startup_grant = candidate, hot_grant
+                    lease = startup_lease(candidate, resident, hot_grant, pending[0]['frames'])
+                    denied_start = memory_denial(pool, snapshot, leases, lease, hot_grant, start=True)
+                    if denied_start is None:
+                        warm_cpu, startup_grant, proposed_lease = candidate, hot_grant, lease
                         break
             cpu = warm_cpu
             if cpu is None and free_cpus and now>=next_start:
                 timings = cold_warmups.get(pending[0].get('source')) if pending[0].get('profile') == 'fast' else None
                 warmup_s = min(median(timings), IDLE_TIMEOUT_SECONDS) if timings else 0.
-                if (cold_start_due(len(pending), len(active), now, last_dispatch, warmup_s)
-                        and pool.allows(snapshot,leases,BASE,start=True)):
-                    cpu = next((candidate for candidate in free_cpus if candidate not in idle),None)
-            if cpu is not None:
+                cold_cpu = next((candidate for candidate in free_cpus if candidate not in idle), None)
+                if cold_cpu is not None and cold_start_due(len(pending), len(active), now, last_dispatch, warmup_s):
+                    lease = startup_lease(cold_cpu, 0, BASE, pending[0]['frames'])
+                    denied_start = memory_denial(pool, snapshot, leases, lease, BASE, start=True)
+                    if denied_start is None:
+                        cpu, proposed_lease = cold_cpu, lease
+            if denied_start:
+                host, group = pool.headroom(snapshot, leases, start=True)
+                detail = dict(key=pending[0]['key'], reason=denied_start, host_headroom_bytes=host,
+                              cgroup_headroom_bytes=group, forecast_peak_bytes=lease.remaining_peak)
+                if not startup_admission or (startup_admission['key'], startup_admission['reason']) != (
+                        detail['key'], detail['reason']):
+                    event('startup_denied', **detail)
+                startup_admission = detail
+            else:
+                startup_admission = None
+            if cpu is not None and not should_stop():
                 job=pending[0]
                 key=job['key']
                 folder=root/key/f'attempt_{time.time_ns()}'/'frax'
                 folder.parent.mkdir(parents=True)
-                resident = 0
                 if warm_cpu is not None:
                     w = idle[cpu]
                     process, connection = w['process'], w['pipe']
@@ -700,7 +946,7 @@ def schedule(jobs, root, ramp, workers, initial_memory, watermarks=(DANGER, RECO
                     except (BrokenPipeError, EOFError, OSError):
                         retire_idle(cpu,'worker_exited')
                         continue
-                    resident = idle.pop(cpu)['lease'].resident
+                    idle.pop(cpu)
                 else:
                     connection,endpoint=ctx.Pipe()
                     process=ctx.Process(target=worker,args=(endpoint,dict(job,models=models),folder,cpu))
@@ -714,9 +960,10 @@ def schedule(jobs, root, ramp, workers, initial_memory, watermarks=(DANGER, RECO
                     next_start=now+ramp
                 pending.popleft()
                 last_dispatch = now
-                lease = Lease(cpu=cpu,resident=resident,grant=startup_grant)
+                lease = proposed_lease
+                lease.grant = startup_grant
                 active[key]=dict(job=job,folder=folder,process=process,pipe=connection,
-                                 phase='starting',lease=lease,request=None,max_resident=resident,warm=warm_cpu is not None,
+                                 phase='starting',lease=lease,request=None,max_resident=lease.resident,warm=warm_cpu is not None,
                                  cold_start=now if warm_cpu is None and job.get('profile')=='fast' else None,
                                  workspace_request=None)
                 leases.append(lease)
@@ -730,9 +977,13 @@ def schedule(jobs, root, ramp, workers, initial_memory, watermarks=(DANGER, RECO
                     retire_idle(idle_cpu, 'idle_timeout')
 
             for key, w in active.items():
+                if should_stop():
+                    break
                 request = w['workspace_request']
                 if request is None:
                     continue
+                if not pending and not blocked and not exclusive:
+                    snapshot = sample_memory()
                 cpus = () if pending or blocked or exclusive else pool.workspace_cpus(
                     snapshot, leases, cpu_limit, w['lease'], **request)
                 if reply_workspace(w, cpus):
@@ -740,34 +991,83 @@ def schedule(jobs, root, ramp, workers, initial_memory, watermarks=(DANGER, RECO
                           bytes=request['workspace_bytes'] if cpus else 0)
 
             if now-previous_write>=2:
-                status('running',snapshot)
+                dispatch_wait = None
+                if pending and cpu is None:
+                    if waiting_for_memory or exclusive or pool.frozen:
+                        dispatch_wait = 'memory'
+                    elif cache_pending:
+                        dispatch_wait = 'model cache'
+                    elif not free_cpus:
+                        dispatch_wait = 'CPU or worker slot'
+                    elif denied_start:
+                        dispatch_wait = denied_start.replace('_', ' ')
+                    else:
+                        dispatch_wait = 'worker startup'
+                status('running',snapshot,dispatch_wait)
                 previous_write=now
+            pause = min(.45, max(0., deadline-time.monotonic()))
+            if should_stop():
+                break
             if active:
-                wait([w['pipe'] for w in active.values()],timeout=.45)
+                wait([w['pipe'] for w in active.values()],timeout=pause)
             else:
-                time.sleep(.45)
-        state = 'interrupted' if stopped else 'complete'
+                time.sleep(pause)
+        if stopped:
+            state = 'interrupted'
+        elif active or pending:
+            state = 'budget_exhausted'
+        else:
+            state = 'complete'
     finally:
-        for cpu in list(idle):
-            retire_idle(cpu,'batch_finished')
-        for key, w in list(active.items()):
-            close(w)
-            del active[key]
-            pending.appendleft(w['job'])
-            event('interrupted',key=key)
-        for sig, handler in handlers.items():
-            signal.signal(sig, handler)
-        status(state, resources.memory())
-        accepted = []
-        for job in jobs:
-            record = completed.get(job['key'], {})
-            if record.get('training'):
-                folder = Path(record['folder']).relative_to(root)
-                accepted.append(dict(case=job['key'], input=job['input'], input_sha256=job['input_sha256'],
-                                     mode='frax', output=str(folder), training_npz=str(folder/'training.npz'),
-                                     training_sha256=record['training_sha256'], fingerprint=record['fingerprint'],
-                                     quality_status=record['status'], pose_notes=record['pose_notes']))
-        write(root/'accepted.json', dict(schema=1, path_base='batch output directory', motions=accepted))
+        try:
+            stuck = set()
+            if state == 'complete':
+                for cpu in list(idle):
+                    retire_idle(cpu,'batch_finished')
+            else:
+                if state == 'budget_exhausted':
+                    event('budget_exhausted')
+                for w in active.values():
+                    read_cutoff_phase(w)
+                pids = {key: w['process'].pid for key, w in active.items()}
+                stuck = close_many([*active.values(), *idle.values()])
+                idle.clear()
+                unfinished.update((job['key'], dict(status='not_started')) for job in pending)
+                for key, w in list(active.items()):
+                    del active[key]
+                    worker_stuck = pids[key] in stuck
+                    publication = None if worker_stuck else publications(w['folder'], w['job'])
+                    if publication is not None:
+                        completed[key] = dict(publication, resumed_from=w['job'].get('checkpoint'))
+                        event('worker_exit', key=key, status=publication['status'])
+                    else:
+                        if not worker_stuck:
+                            (w['folder']/'training.npz').unlink(missing_ok=True)
+                        pending.appendleft(w['job'])
+                        phase = w['phase']
+                        outcome = {'final_audit': 'pending_final_audit', 'export': 'pending_export'}.get(phase, state)
+                        unfinished[key] = dict(status=outcome, phase=phase, folder=str(w['folder']))
+                        event('worker_stopped', key=key, status=outcome, phase=phase)
+                compiler_owner = exclusive = None
+            if stuck:
+                event('worker_teardown_failed', pids=sorted(stuck))
+                state = 'failed'
+            accepted = []
+            for job in jobs:
+                record = completed.get(job['key'], {})
+                if record.get('training'):
+                    folder = Path(record['folder']).relative_to(root)
+                    accepted.append(dict(case=job['key'], input=job['input'], input_sha256=job['input_sha256'],
+                                         mode='frax', output=str(folder), training_npz=str(folder/'training.npz'),
+                                         training_sha256=record['training_sha256'], fingerprint=record['fingerprint'],
+                                         quality_status=record['status'], pose_notes=record['pose_notes']))
+            write(root/'accepted.json', dict(schema=1, path_base='batch output directory', motions=accepted))
+            status(state, resources.memory())
+            if stuck:
+                raise RuntimeError(f'Worker process groups did not exit: {sorted(stuck)}')
+        finally:
+            for sig, handler in handlers.items():
+                signal.signal(sig, handler)
     return state, completed
 
 
@@ -780,29 +1080,10 @@ def add_scheduler_options(parser):
 
 
 def main():
-    from .cli import add_repair_budget_option
-    from .contract import DEFAULT_FOOT_CONTACT
-    from .smplx_cli import add_options
-
-    parser = argparse.ArgumentParser(description='Run Fast or Refine A batches with a shared CPU and memory pool')
-    parser.add_argument('manifest', type=Path)
-    parser.add_argument('output', type=Path)
-    parser.add_argument('--mode', choices=('fast', 'refine'), default='refine')
-    parser.add_argument('--workers', default='auto', help='Maximum workers; memory admission may use fewer')
-    add_scheduler_options(parser)
-    parser.add_argument('--resume', action='store_true', help='Verify previous exports and resume from available checkpoints')
-    parser.add_argument('--bvh-units', choices=['cm','m','mm'], default='cm')
-    parser.add_argument('--bvh-translations', choices=['absolute','offset'], default='absolute')
-    parser.add_argument('--foot-contact', choices=['v1','v2'], default=DEFAULT_FOOT_CONTACT)
-    parser.add_argument('--iterations', type=int, default=8)
-    parser.add_argument('--initial-iterations', type=int, default=100)
-    parser.add_argument('--allow-local-slowdown', action=argparse.BooleanOptionalAction, default=None)
-    add_repair_budget_option(parser)
-    add_options(parser)
-    run_cli(parser.parse_args(), parser)
+    raise SystemExit('Use C1_frax batch MANIFEST OUTPUT in place of C1_frax_pool.')
 
 
-def run_cli(args, parser, *, contain=False):
+def run_cli(args, parser):
     args.manifest = args.manifest.resolve()
     args.audit_workers = args.audit_workers or 1
     if args.allow_local_slowdown is None:
@@ -821,17 +1102,25 @@ def run_cli(args, parser, *, contain=False):
     if args.input_fps is not None and (not math.isfinite(args.input_fps) or args.input_fps <= 0):
         parser.error('SMPL-X input fps must be finite and positive')
     try:
-        if contain:
-            contained = resources.contain_linux(args)
-            if contained is not None:
-                if contained:
-                    parser.exit(contained)
-                return
+        contained = resources.contain_linux(args)
+        if contained is not None:
+            if contained:
+                parser.exit(contained)
+            return
+        budget = getattr(args, 'budget', None)
+        limit = 'unlimited' if budget is None else f'{budget:g}s'
+        print(f'Batch scheduler: shared pool (mode: {args.mode}, total time limit: {limit})', flush=True)
         state, completed = run(args)
     except (ValueError, RuntimeError, OSError) as error:
         parser.exit(2, f'Shared memory batch failed: {error}\n')
-    if state!='complete' or any(v['status']=='failed' for v in completed.values()):
-        parser.exit(1, f'Shared memory batch ended with {state}. See status.json.\n')
+    failures = [(key, result) for key, result in completed.items() if result['status'] == 'failed']
+    if state != 'complete' or failures:
+        detail = ''
+        if failures:
+            key, result = failures[0]
+            detail = f' {len(failures)} failed. First error for {key}: {result.get("error", "see the worker log")}'
+        outcome = 'finished with failures' if state == 'complete' else f'ended with {state}'
+        parser.exit(1, f'Shared memory batch {outcome}.{detail} See status.json.\n')
 
 
 if __name__=='__main__':

@@ -22,6 +22,10 @@ from .stage_memory import StageMemory
 from .contract import DEFAULT_FOOT_CONTACT, DEFAULT_REFINE_FLOW, conversion_contract
 from .dispatch import pipeline_stages,use_unified
 
+
+MIN_COLD_START_INTERVAL_S = 2.
+
+
 def child(connection,options):
     for key in ('OMP_NUM_THREADS','OPENBLAS_NUM_THREADS','MKL_NUM_THREADS','NUMEXPR_NUM_THREADS','VECLIB_MAXIMUM_THREADS'):
         os.environ[key]='1'
@@ -43,7 +47,10 @@ class Slot(Worker):
         super().__init__();self.options=options;self.jobs=0;self.started=0.;self.timeout=0.;self.telemetry={};self.phase_peaks={}
         self.memory_request=None;self.wait_started=None;self.waited_s=0.
     @property
-    def pid(self):return self.process.pid if self.process is not None else None
+    def pid(self):
+        if self.process is not None and self.process.is_alive():
+            return self.process.pid
+        return None
     def start(self,job,timeout):
         if self.process is None or not self.process.is_alive():
             self.close();ctx=multiprocessing.get_context('spawn');self.connection,child_conn=ctx.Pipe()
@@ -143,7 +150,8 @@ def inflight_forecast(slot, item, queue, source, frames, per_frame, learned_peak
         # Keep both the length estimate and the locally measured high watermark.
         return max(learned_peak, observed_peak + 64*res.MIB)
 
-    return max(observed_peak, queue.peak(item['mode'], source, frames, per_frame, learned_peak))
+    return max(item.get('startup_peak', 0), observed_peak,
+               queue.peak(item['mode'], source, frames, per_frame, learned_peak))
 
 
 _SEGMENT_PHASES = {
@@ -347,6 +355,8 @@ def _run(args,slot_factory,monitor):
     queue=[]
     segmented=getattr(args,'segmented',False)
     initial_memory=InitialMemory() if segmented else None
+    cold_start_interval = max(MIN_COLD_START_INTERVAL_S, getattr(args, 'ramp', MIN_COLD_START_INTERVAL_S))
+    next_cold_start = started
     ready_initial=set()
     initial_barrier_open=False
     memory_queue=MemoryQueue(nworkers,(previous or {}).get('resources',{}).get('memory_queue'))
@@ -362,6 +372,7 @@ def _run(args,slot_factory,monitor):
         frax_peak_bytes_per_output_frame=admission.value['stages']['frax']['bytes_per_output_frame'],
         scheduling='all_frax_then_repair' if segmented else ('frax_checked_local_repairs_v1' if use_unified(args) else 'frax_all_then_independent_v8_v6'),
         stage_barriers=segmented or (args.mode=='auto' and not use_unified(args)),long_seconds=None,
+        cold_start_interval_s=None if segmented else cold_start_interval,
         identity='frozen before workers, recomputed after workers',model='verified MJB, reused per spawn worker; no cross-process fork sharing')
     pool_stats=Counter()
     stop_path=out/'STOP'
@@ -637,7 +648,9 @@ def _run(args,slot_factory,monitor):
                         item['admission_forecast']=inflight_forecast(
                             slot,item,memory_queue,source,frames[i],per_frame,forecast)
                     item['peak']=item['grant']
-                else:item['peak']=memory_queue.peak(mode,cases[i]['source'],frames[i],admission.value['stages'][mode]['bytes_per_output_frame'],estimate)
+                else:
+                    item['peak']=memory_queue.peak(mode,source,frames[i],per_frame,
+                                                   max(estimate,item.get('startup_peak',0)))
             snap=monitor()
             victim=res.reclaim_idle(slots,active,usage,snap,reserve,queue_empty=not queue)
             if victim is not None:
@@ -679,6 +692,8 @@ def _run(args,slot_factory,monitor):
                     source=cases[i]['source']
                     per_frame=admission.value['stages'][mode]['bytes_per_output_frame']
                     estimate=memory_queue.peak(mode,source,frames[i],per_frame,estimate,stage=floor_stage)
+                    if not item.get('past_cold_start'):
+                        estimate=max(estimate,item.get('startup_peak',0))
                     stage_memory.request(slot,item,estimate,stage,retained=max(usage.get(slot,0),request.get('pss_bytes',0)),scope=scope)
                 for item in other.values():item['completion_peak']=max(item['completion_peak'],stage_memory.bound)
                 initial_reserved=initial_memory.reservations(initial,usage) if initial else []
@@ -734,11 +749,17 @@ def _run(args,slot_factory,monitor):
                     last_reason='frax_stage_barrier';priority_wait=None
                     break
                 idle=res.select_idle(slots,active,usage)
+                cold_start=idle is None or not idle.pid
+                # Leave time for the outer loop to sample PSS and drain stage requests.
+                if not segmented and cold_start and time.monotonic()<next_cold_start:
+                    last_reason='cold_start_ramp';priority_wait=None
+                    break
                 _,_,index,mode=queue[0]
                 cache=getattr(idle,'telemetry',{}).get('cache_state','pure') if idle and idle.pid else 'pure'
                 segment=segment_for(index)
                 source=cases[index]['source']
                 per_frame=admission.value['stages'][mode]['bytes_per_output_frame']
+                startup_peak=admission.peak(mode,frames[index]) if cold_start and not segmented else 0
                 if segment=='initial':
                     if initial_memory.unsampled_workers>=initial_memory.bootstrap_limit:
                         last_reason='initial_residency_sampling';priority_wait=None
@@ -752,7 +773,7 @@ def _run(args,slot_factory,monitor):
                     if segment=='repair':
                         peak=segmented_peak(learning,admission,mode,source,frames[index],segment,memory_queue,cache=cache)
                     else:
-                        peak=learning.predict(mode,source,cache,frames[index],admission)
+                        peak=max(startup_peak,learning.predict(mode,source,cache,frames[index],admission))
                         peak=memory_queue.peak(mode,source,frames[index],per_frame,peak)
                     completion=max(peak,admission.completion_peak(mode,frames[index]),learning.predict(mode,source,cache,frames[index],admission))
                     if stage_memory:completion=max(completion,stage_memory.bound)
@@ -806,7 +827,7 @@ def _run(args,slot_factory,monitor):
                 job=dict(input=c['input'],input_sha256=c['input_sha256'],log=str(job_log),arguments=arguments,
                     stage_memory=bool(stage_memory and getattr(idle,'supports_stage_memory',False)))
                 active[idle]=dict(index=i,case=c['id'],mode=mode,folder=folder,peak=peak,grant=peak,admission_forecast=peak,
-                                  completion_peak=completion,reuse=reuse is not None,segment=segment)
+                                  completion_peak=completion,reuse=reuse is not None,segment=segment,startup_peak=startup_peak)
                 if segment=='initial':
                     initial[idle]=active[idle]
                     initial_memory.unsampled_workers+=1
@@ -819,6 +840,8 @@ def _run(args,slot_factory,monitor):
                         if initial:stage_memory.protected=None
                 pool_stats['resident_reuses' if idle.pid else 'process_starts']+=1
                 idle.start(job,min(timeout_for(args,mode,frames[i]),max(.01,deadline-time.monotonic())))
+                if not segmented and cold_start:
+                    next_cold_start=time.monotonic()+cold_start_interval
                 snap=monitor()
                 for key in burst_headroom:
                     burst_headroom[key]=min(burst_headroom[key],snap[key])

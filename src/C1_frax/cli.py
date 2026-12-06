@@ -324,6 +324,56 @@ def batch(args):
     return records
 
 
+_MANAGED_BATCH_DEFAULTS = dict(
+    resource_mode='dynamic', memory_target_percent=90., disk_reserve_gib=80.,
+    frame_memory_kib=32., ik_block_frames=128, resource_wait=0., system_reserve_mib=1024,
+)
+_MANAGED_BATCH_OPTIONS = (
+    *_MANAGED_BATCH_DEFAULTS, 'budget', 'memory_reserve_gib', 'memory_limit_gib',
+    'worker_peak_gib', 'worker_resident_gib', 'completion_worker_gib', 'resource_policy',
+    'frax_timeout', 'repair_rounds', 'recover_from', 'recovery_pilot',
+)
+
+
+def batch_uses_pool(args, parser):
+    managed_options = [key for key in _MANAGED_BATCH_OPTIONS if getattr(args, key) is not None]
+    managed_options.extend(key for key in ('no_memory_learning', 'segmented', 'capacity_scheduler', 'plan_only')
+                           if getattr(args, key))
+    if args.refine_flow not in (None, DEFAULT_REFINE_FLOW):
+        managed_options.append('refine_flow')
+
+    if args.resume:
+        managed_resume = (args.output / 'batch.json').is_file()
+        pool_resume = (args.output / 'pool_batch.json').is_file()
+        if managed_resume and pool_resume and args.scheduler is None:
+            parser.error('Both batch record formats exist; select the matching --scheduler')
+        if pool_resume and not managed_resume and (managed_options or args.scheduler == 'managed'):
+            parser.error('This directory is a shared-pool batch; resume with --scheduler pool')
+        if managed_resume and (not pool_resume or args.scheduler != 'pool'):
+            managed_options.append('resume')
+
+    if args.scheduler == 'pool' and managed_options:
+        flags = ', '.join('--' + key.replace('_', '-') for key in managed_options)
+        parser.error(f'These options require managed or capacity scheduling: {flags}')
+    if args.scheduler == 'managed' and args.capacity_scheduler:
+        parser.error('--capacity-scheduler selects its own scheduler; omit --scheduler')
+    use_pool = args.scheduler != 'managed' and not managed_options
+    if not use_pool and (args.audit_workers is not None or args.memory_watermarks is not None):
+        parser.error('--audit-workers and --memory-watermarks require the shared pool')
+    return use_pool
+
+
+def set_managed_batch_defaults(args):
+    for name, value in _MANAGED_BATCH_DEFAULTS.items():
+        if getattr(args, name) is None:
+            setattr(args, name, value)
+    if args.worker_resident_gib is None:
+        # Preserve the resident baseline of commands that explicitly tuned the old combined peak.
+        args.worker_resident_gib = 1. if args.worker_peak_gib is not None else 2.75
+    if args.worker_peak_gib is None:
+        args.worker_peak_gib = args.worker_resident_gib + 2.75
+
+
 def main():
     parser = argparse.ArgumentParser(description="Walker C1 retargeting: complete fast conversion or window-based refine")
     refine_flow_help = (f'Default {DEFAULT_REFINE_FLOW} in refine mode. '
@@ -358,12 +408,15 @@ def main():
     checking=sub.add_parser('check-input',help='Read-only validation of SMPL-X parameters; no geometry or IK')
     checking.add_argument('input',type=Path)
     add_options(checking)
-    batching=sub.add_parser('batch',help='Run a hash-pinned manifest with resource-guarded CPU workers and independent solvers')
+    from .memory_pool_batch import add_scheduler_options, run_cli as run_pool_cli
+    batching=sub.add_parser('batch',help='Run a verified manifest with the shared CPU and memory pool by default')
+    batching.add_argument('--scheduler', choices=('pool','managed'),
+                          help='Auto by default: use the shared pool or select managed for its options and older batches')
     batching.add_argument('manifest',type=Path)
     batching.add_argument('output',type=Path)
     batching.add_argument('--bvh-units',choices=['cm','m','mm'],default='cm',help='BVH length units; default cm, never inferred')
     batching.add_argument('--bvh-translations',choices=['absolute','offset'],default='absolute',help='BVH position channels: absolute values or deltas added to OFFSET')
-    batching.add_argument('--mode',choices=['fast','refine'],default='fast')
+    batching.add_argument('--mode',choices=['fast','refine'],default='refine')
     batching.add_argument('--foot-contact', choices=['v1', 'v2'], default=DEFAULT_FOOT_CONTACT, help=f'Foot contact target policy (default: {DEFAULT_FOOT_CONTACT})')
     batching.set_defaults(repair_similarity='soft')
     batching.add_argument('--iterations',type=int,default=8)
@@ -375,27 +428,29 @@ def main():
                           help=refine_flow_help)
     batching.add_argument('--budget',type=float,help='Total batch seconds; stop owned workers when exhausted (refine default: unlimited)')
     batching.add_argument('--workers',default='auto',help='Maximum worker slots; memory admission may use fewer')
-    batching.add_argument('--resource-mode',choices=['dynamic','manual'],default='dynamic',help='Dynamic host-load admission by default; manual retains fixed resource settings')
-    batching.add_argument('--memory-target-percent',type=float,default=90.,help='Dynamic mode host used-memory ceiling, including other programs and the system')
+    batching.add_argument('--resource-mode',choices=['dynamic','manual'],help='Managed resource policy (default: dynamic)')
+    batching.add_argument('--memory-target-percent',type=float,help='Managed dynamic host used-memory ceiling (default: 90 percent)')
     batching.add_argument('--memory-reserve-gib',type=float,help='Optional additional minimum host memory reserve; manual default is 10 GiB')
     batching.add_argument('--memory-limit-gib',type=float,help='Optional lower Linux cgroup hard limit, also enables containment for one worker')
-    batching.add_argument('--disk-reserve-gib',type=float,default=80.)
-    batching.add_argument('--worker-peak-gib',type=float,default=3.75,help='Frax cold baseline; excess over resident budget is reserved once for the compiler')
-    batching.add_argument('--worker-resident-gib',type=float,default=1.,help='Frax resident baseline, plus per-frame memory')
+    batching.add_argument('--disk-reserve-gib',type=float,help='Managed free disk reserve (default: 80 GiB)')
+    batching.add_argument('--worker-peak-gib',type=float,help='Managed Frax cold baseline (default: resident baseline plus 2.75 GiB shared compiler reserve)')
+    batching.add_argument('--worker-resident-gib',type=float,help='Managed Frax resident baseline (default: 2.75 GiB), plus per-frame memory')
     batching.add_argument('--completion-worker-gib',type=float,help='Full-lifecycle resident budget for one protected worker, plus length increment; default cold baseline')
-    batching.add_argument('--frame-memory-kib',type=float,default=32.,help='Initial per-output-frame memory budget, hot-reloadable per stage')
+    batching.add_argument('--frame-memory-kib',type=float,help='Managed memory budget per output frame (default: 32 KiB), hot-reloadable per stage')
     batching.add_argument('--resource-policy',type=Path,help='Live resource-only JSON; defaults to output/resource_policy.json, checked every 2 seconds')
     batching.add_argument('--no-memory-learning',action='store_true',help='Use configured length and stage estimates without learning')
-    batching.add_argument('--ik-block-frames',type=int,default=128,help='Fixed IK execution block length, with carried state across blocks')
+    batching.add_argument('--ik-block-frames',type=int,help='Managed IK execution block length (default: 128), with carried state across blocks')
     batching.add_argument('--segmented',action='store_true',help='Refine only: queue the verified Frax results for a separate repair process')
     batching.add_argument('--resume',action='store_true',help='Verify and retain completed attempts in an interrupted batch; retry unfinished stages')
-    batching.add_argument('--resource-wait',type=float,default=0.,help='Manual-mode idle resource wait limit; 0 waits until the total batch budget')
+    batching.add_argument('--resource-wait',type=float,help='Managed manual-mode resource wait limit; default 0 waits until the total batch budget')
     batching.add_argument('--frax-timeout',type=float,help='Per-motion worker deadline; partial refined output is retained')
     batching.add_argument('--capacity-scheduler', action='store_true',
                           help='Dispatch verified Frax and repair subprocesses by CPU and memory budgets')
     from .retarget_batch import add_options as add_capacity_options
     add_capacity_options(batching)
-    batching.set_defaults(v8_timeout=None)
+    add_scheduler_options(batching)
+    add_options(batching)
+    batching.set_defaults(v8_timeout=None, system_reserve_mib=None)
     explaining = sub.add_parser('explain', help='Explain existing retarget records without IK, re-audit or changing old outputs')
     explaining.add_argument('result', type=Path, help='One motion result directory or robot PKL/NPZ with JSON sidecars')
     explaining.add_argument('--output', type=Path, help='New directory for pipeline.json and pipeline.md; default prints only')
@@ -412,6 +467,16 @@ def main():
     preview.add_argument("--output", type=Path, required=True)
     preview.add_argument("--fps", type=int, default=25)
     args = parser.parse_args()
+    if args.command == 'batch':
+        if args.mode != 'refine' and args.refine_flow is not None:
+            parser.error('--refine-flow requires --mode refine')
+        use_pool = batch_uses_pool(args, parser)
+        set_managed_batch_defaults(args)
+        if not use_pool and (not math.isfinite(args.ramp) or args.ramp <= 0):
+            parser.error('Worker start interval must be finite and positive')
+        print(f'Batch scheduler: {"shared pool" if use_pool else "managed"} (mode: {args.mode})', flush=True)
+        if use_pool:
+            return run_pool_cli(args, parser, contain=True)
     if args.command in ('convert','batch'):
         if args.mode == 'fast' and args.budget is None:
             args.budget = 86400. if args.command == 'convert' else 1800.

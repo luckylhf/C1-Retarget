@@ -771,6 +771,14 @@ def schedule(jobs, root, ramp, workers, initial_memory, watermarks=(DANGER, RECO
     return state, completed
 
 
+def add_scheduler_options(parser):
+    parser.add_argument('--ramp', type=float, default=2., help='Minimum seconds between new workers')
+    parser.add_argument('--audit-workers', type=int, choices=(1, 2),
+                        help='Shared pool: use one CPU or request a second CPU for full-trajectory geometry audits')
+    parser.add_argument('--memory-watermarks', type=float, nargs=3, metavar=('DANGER', 'RECOVER', 'START'),
+                        help='Shared pool host memory reserves in GiB (Fast: 2 each; Refine: 8 10 12)')
+
+
 def main():
     from .cli import add_repair_budget_option
     from .contract import DEFAULT_FOOT_CONTACT
@@ -781,11 +789,7 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--mode', choices=('fast', 'refine'), default='refine')
     parser.add_argument('--workers', default='auto', help='Maximum workers; memory admission may use fewer')
-    parser.add_argument('--ramp', type=float, default=2., help='Minimum seconds between new workers')
-    parser.add_argument('--audit-workers', type=int, choices=(1, 2), default=1,
-                        help='Use one CPU or request a second CPU for full-trajectory geometry audits')
-    parser.add_argument('--memory-watermarks', type=float, nargs=3, metavar=('DANGER', 'RECOVER', 'START'),
-                        help='Host memory reserves in GiB (Fast: 2 each; Refine: 8 10 12)')
+    add_scheduler_options(parser)
     parser.add_argument('--resume', action='store_true', help='Verify previous exports and resume from available checkpoints')
     parser.add_argument('--bvh-units', choices=['cm','m','mm'], default='cm')
     parser.add_argument('--bvh-translations', choices=['absolute','offset'], default='absolute')
@@ -795,8 +799,12 @@ def main():
     parser.add_argument('--allow-local-slowdown', action=argparse.BooleanOptionalAction, default=None)
     add_repair_budget_option(parser)
     add_options(parser)
-    args = parser.parse_args()
+    run_cli(parser.parse_args(), parser)
+
+
+def run_cli(args, parser, *, contain=False):
     args.manifest = args.manifest.resolve()
+    args.audit_workers = args.audit_workers or 1
     if args.allow_local_slowdown is None:
         args.allow_local_slowdown = args.mode == 'refine'
     if args.mode == 'fast' and (args.allow_local_slowdown or args.repair_budget is not None):
@@ -813,6 +821,12 @@ def main():
     if args.input_fps is not None and (not math.isfinite(args.input_fps) or args.input_fps <= 0):
         parser.error('SMPL-X input fps must be finite and positive')
     try:
+        if contain:
+            contained = resources.contain_linux(args)
+            if contained is not None:
+                if contained:
+                    parser.exit(contained)
+                return
         state, completed = run(args)
     except (ValueError, RuntimeError, OSError) as error:
         parser.exit(2, f'Shared memory batch failed: {error}\n')
